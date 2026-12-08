@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.0](https://github.com/tatimblin/sonos-cli/compare/v0.12.2...v0.13.0) - 2026-12-08
+
+### Fixed
+
+- *(tui)* stop the image-protocol query from freezing the event loop ([#133](https://github.com/tatimblin/sonos-cli/pull/133))
+
 ## [0.12.2](https://github.com/tatimblin/sonos-cli/compare/v0.12.1...v0.12.2) - 2026-12-08
 
 ### Fixed
