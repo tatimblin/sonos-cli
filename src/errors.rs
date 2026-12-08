@@ -102,7 +102,7 @@ mod tests {
     #[test]
     fn other_sdk_errors_are_not_discovery_failures() {
         assert!(!is_discovery_failure(&anyhow::Error::from(
-            SdkError::LockPoisoned
+            SdkError::InvalidOperation("not a discovery failure".into())
         )));
     }
 
