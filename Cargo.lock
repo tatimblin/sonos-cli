@@ -756,7 +756,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -818,7 +818,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1405,7 +1405,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1743,7 +1743,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2660,7 +2660,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2903,16 +2903,16 @@ dependencies = [
 
 [[package]]
 name = "sonos-api"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b5846482f08677b6a78893b5fddfc9fb7f2b320abd7c7f85e0f24b370e474f06"
+checksum = "86ebdcd9cdf5dc1947c55bad40015ef0ed4c59d558ad9dea77c8419b7f7039d6"
 dependencies = [
  "paste",
  "quick-xml",
  "serde",
- "sonos-sdk-soap-client",
  "thiserror 2.0.20",
  "tracing",
+ "ureq",
 ]
 
 [[package]]
@@ -2936,14 +2936,14 @@ dependencies = [
  "toml",
  "tracing",
  "tracing-subscriber",
- "ureq 3.4.0",
+ "ureq",
 ]
 
 [[package]]
 name = "sonos-sdk"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ef0358766ff4d19379d19e5a90c5a75b3ff05c40bd28f61ff74baf1655334b34"
+checksum = "29f915d5f9f308e30c1eb317e748a0e1da6a6cef636487d98ba3352b2965306c"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -2957,24 +2957,24 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-discovery"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ea9f7cbf0122334ea673f8575a6bf783244871bac64113b2b6d2cd30b02ad8e4"
+checksum = "9db4f0abb5a10f0bf6abbb42f31361f843dd5bb7e49b0c8314a0c36fd1187aac"
 dependencies = [
  "if-addrs",
  "quick-xml",
  "serde",
  "thiserror 2.0.20",
  "tracing",
- "ureq 3.4.0",
+ "ureq",
  "url",
 ]
 
 [[package]]
 name = "sonos-sdk-events"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e99e085252e66328260ad057f89d3330839266ddef902ce060fd01ca38d5d1f3"
+checksum = "0cc0fcf487ade02d8992c673659717503e265b9d71938bc1b5be414ab9892f2c"
 dependencies = [
  "axum",
  "if-addrs",
@@ -2986,22 +2986,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "sonos-sdk-soap-client"
-version = "0.13.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1b3ba29cf9fb9ebcd556a3c6984433950d76ae2138b840733bb54ad96997c729"
-dependencies = [
- "quick-xml",
- "thiserror 2.0.20",
- "tracing",
- "ureq 2.12.1",
-]
-
-[[package]]
 name = "sonos-sdk-state"
-version = "0.13.1"
+version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f16fe10a2becd9e9d4054271d490c54a40b8e8592509f985a1788825076383ba"
+checksum = "99e65de024ba326539c53ac0d7127a0fbc1ab71d4635235b49ec608fe591165d"
 dependencies = [
  "parking_lot",
  "quick-xml",
@@ -3144,7 +3132,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.4",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3529,18 +3517,6 @@ name = "untrusted"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
-
-[[package]]
-name = "ureq"
-version = "2.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "02d1a66277ed75f640d608235660df48c8e3c19f3b4edb6a263315626cc3c01d"
-dependencies = [
- "base64 0.22.1",
- "log",
- "once_cell",
- "url",
-]
 
 [[package]]
 name = "ureq"
