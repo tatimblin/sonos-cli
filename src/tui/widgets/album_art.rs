@@ -30,7 +30,7 @@ pub fn render_album_art(
 
     match protocol {
         Some(proto) => {
-            let image_widget = StatefulImage::new(None);
+            let image_widget = StatefulImage::new();
             frame.render_stateful_widget(image_widget, area, proto);
         }
         None => {

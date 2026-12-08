@@ -17,6 +17,7 @@ use image::imageops::FilterType;
 use image::DynamicImage;
 use ratatui_image::picker::{Picker, ProtocolType};
 use ratatui_image::protocol::StatefulProtocol;
+use ratatui_image::FontSize;
 
 use crate::config::AlbumArtMode;
 
@@ -244,7 +245,7 @@ impl ArtProtocolState {
         let mut detected = picker.borrow_mut();
         let mut halfblocks;
         let p = if mode == AlbumArtMode::Halfblock {
-            halfblocks = detected.unwrap_or_else(|| Picker::from_fontsize((8, 16)));
+            halfblocks = detected.clone().unwrap_or_else(Picker::halfblocks);
             halfblocks.set_protocol_type(ProtocolType::Halfblocks);
             &mut halfblocks
         } else {
@@ -254,7 +255,10 @@ impl ArtProtocolState {
             }
         };
 
-        let (fw, fh) = p.font_size();
+        let FontSize {
+            width: fw,
+            height: fh,
+        } = p.font_size();
         let target_w = (ART_COLS * fw) as u32;
         let target_h = (ART_ROWS * fh) as u32;
         let resized = img.resize_exact(target_w, target_h, FilterType::Lanczos3);
