@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.1](https://github.com/tatimblin/sonos-cli/compare/v0.12.0...v0.12.1) - 2026-12-08
+
+### Fixed
+
+- pick up sonos-sdk 0.12 lifecycle and polling fixes ([#128](https://github.com/tatimblin/sonos-cli/pull/128))
+
 ## [0.12.0](https://github.com/tatimblin/sonos-cli/compare/v0.11.1...v0.12.0) - 2026-11-23
 
 ### Fixed
