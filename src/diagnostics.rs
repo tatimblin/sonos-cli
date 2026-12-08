@@ -199,10 +199,12 @@ mod tests {
 
     #[test]
     fn sdk_non_network_error_uses_generic_hint() {
-        // Non-network SDK errors (e.g. lock poisoned) should get a
+        // Non-network SDK errors (e.g. an invalid operation) should get a
         // generic hint, not the platform-specific one
         use crate::errors::CliError;
-        let err = CliError::Sdk(sonos_sdk::SdkError::LockPoisoned);
+        let err = CliError::Sdk(sonos_sdk::SdkError::InvalidOperation(
+            "not a network error".into(),
+        ));
         let hint = err.recovery_hint().unwrap();
         assert_ne!(
             hint,

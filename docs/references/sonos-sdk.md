@@ -9,9 +9,11 @@ The layered internal architecture is:
 ```
 sonos-sdk  (this public API)
     ↓
-sonos-state  (property cache + change events)  ←→  sonos-event-manager (UPnP subscriptions)
-    ↓                                                       ↓
-sonos-api  (typed UPnP operations)                  sonos-stream  (event streaming)
+sonos-state  (property cache + change events)
+    ↓                    ↓
+    ↓              sonos-events  (UPnP subscriptions, callback server, polling fallback)
+    ↓                    ↓
+sonos-api  (typed UPnP operations)
     ↓
 soap-client  (blocking HTTP/SOAP transport)
 sonos-discovery  (SSDP device discovery)
@@ -762,7 +764,7 @@ example for a startup screen that lists speakers as they are found:
 
 ```toml
 [dependencies]
-sonos-discovery = { package = "sonos-sdk-discovery", version = "0.12" }
+sonos-discovery = { package = "sonos-sdk-discovery", version = "0.13" }
 ```
 
 `get_iter()` does not stream SSDP responses: its first `next()` blocks for the whole
@@ -900,14 +902,12 @@ The top-level error type returned by all SDK methods:
 pub enum SdkError {
     StateError(StateError),          // Internal state manager error
     ApiError(ApiError),              // UPnP/SOAP API error
-    EventManager(String),            // Event manager setup failure
     SpeakerNotFound(String),         // No speaker with given name/id
     InvalidIpAddress,                // Could not parse IP from discovery data
     FetchFailed(String),             // fetch() could not get a value
     ValidationFailed(ValidationError), // Parameter out of range
     InvalidOperation(String),        // Logical constraint violation (e.g. add coordinator to itself)
     DiscoveryFailed(String),         // No devices found during SSDP discovery
-    LockPoisoned,                    // Internal RwLock/Mutex was poisoned
 }
 ```
 

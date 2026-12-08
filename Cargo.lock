@@ -631,7 +631,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -693,7 +693,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1197,7 +1197,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1436,7 +1436,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1981,7 +1981,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2192,9 +2192,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-api"
-version = "0.12.1"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1f15c16113c6fb6d5cc4989b9d7e9a8c0efd564fb63bdbb15e08a1dd617f24bc"
+checksum = "420c5a38851d2e25b2a454359897d51728c995dcfd44f001a0ea5efd5cf17eae"
 dependencies = [
  "paste",
  "quick-xml",
@@ -2230,38 +2230,25 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk"
-version = "0.12.1"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "81659fdf81b2cb87e662a36166456e99547d69d4d371aacb8a9c006ca0a050d6"
+checksum = "a26ec5b6250a4681cd33751a962ae0e8769ca265313562e1d0cbc96c04055169"
 dependencies = [
  "dirs 6.0.0",
  "serde",
  "serde_json",
  "sonos-api",
  "sonos-sdk-discovery",
- "sonos-sdk-event-manager",
  "sonos-sdk-state",
  "thiserror 2.0.20",
  "tracing",
 ]
 
 [[package]]
-name = "sonos-sdk-callback-server"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "17ff9ad11cfff26a5f1d95f51d7c7264aed635a440daa8693bb929f618723fd4"
-dependencies = [
- "axum",
- "if-addrs",
- "tokio",
- "tracing",
-]
-
-[[package]]
 name = "sonos-sdk-discovery"
-version = "0.12.1"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1eec6a72127a8300afa7481a38b89bb8e0eacd640000719247a9bd14a9bc61be"
+checksum = "d32d62c170a606ffad4daecbf6e0513cb67b0f8c05c92b4dbcc525c4c192cba1"
 dependencies = [
  "if-addrs",
  "quick-xml",
@@ -2273,13 +2260,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "sonos-sdk-event-manager"
-version = "0.12.1"
+name = "sonos-sdk-events"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "264823d7b9b499b2c0559400e59f978fb319983a03e4b0d52a206838b9580f2d"
+checksum = "a4a8a61533af0e00b015550312c2b620982b6c6610d148051bd54958cc9ba871"
 dependencies = [
+ "axum",
+ "if-addrs",
  "sonos-api",
- "sonos-sdk-stream",
  "sublease",
  "thiserror 2.0.20",
  "tokio",
@@ -2288,9 +2276,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-soap-client"
-version = "0.12.1"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "37814260f165fd42ecef825e1e2a6378c35a4116f0103e6364ebdbd1b574d74b"
+checksum = "f86bfc2b2b1fa722b3a775017245bd1b1475e9a2482544f04a4b52369bde2baf"
 dependencies = [
  "quick-xml",
  "thiserror 2.0.20",
@@ -2300,33 +2288,19 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-state"
-version = "0.12.1"
+version = "0.13.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "604aafe77685148e23904a763489726ad3cef1e71951795b1b17d146e37efe49"
+checksum = "86097dd9f4f75106fb338475fb2fe862e39ebbee711ecfc507b60327af3967e6"
 dependencies = [
  "parking_lot",
  "quick-xml",
  "serde",
  "sonos-api",
  "sonos-sdk-discovery",
- "sonos-sdk-event-manager",
- "sonos-sdk-stream",
+ "sonos-sdk-events",
  "thiserror 2.0.20",
  "tracing",
  "url",
-]
-
-[[package]]
-name = "sonos-sdk-stream"
-version = "0.12.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "817f5d7c7aa4447033da81c1cd7bab036a70ca373c16b44c49acb3d399c8ad62"
-dependencies = [
- "sonos-api",
- "sonos-sdk-callback-server",
- "thiserror 2.0.20",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -2430,7 +2404,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.4",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
