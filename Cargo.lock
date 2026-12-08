@@ -130,17 +130,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "async-trait"
-version = "0.1.89"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9035ad2d096bed7955a320ee7e2230574d28fd3c3a0f186cbea1ff3c7eed5dbb"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.117",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -203,7 +192,6 @@ checksum = "31b698c5f9a010f6573133b09e0de5408834d0c82f8d7475a89fc1867a71cd90"
 dependencies = [
  "axum-core",
  "bytes",
- "form_urlencoded",
  "futures-util",
  "http",
  "http-body",
@@ -217,15 +205,11 @@ dependencies = [
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
- "serde_json",
- "serde_path_to_error",
- "serde_urlencoded",
  "sync_wrapper",
  "tokio",
  "tower",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -244,7 +228,6 @@ dependencies = [
  "sync_wrapper",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -801,28 +784,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "futures"
-version = "0.3.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8b147ee9d1f6d097cef9ce628cd2ee62288d963e16fb287bd9286455b241382d"
-dependencies = [
- "futures-channel",
- "futures-core",
- "futures-executor",
- "futures-io",
- "futures-sink",
- "futures-task",
- "futures-util",
-]
-
-[[package]]
 name = "futures-channel"
 version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "07bbe89c50d7a535e539b8c17bc0b49bdb77747034daa8087407d655f3f7cc1d"
 dependencies = [
  "futures-core",
- "futures-sink",
 ]
 
 [[package]]
@@ -830,40 +797,6 @@ name = "futures-core"
 version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e3450815272ef58cec6d564423f6e755e25379b217b0bc688e295ba24df6b1d"
-
-[[package]]
-name = "futures-executor"
-version = "0.3.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "baf29c38818342a3b26b5b923639e7b1f4a61fc5e76102d4b1981c6dc7a7579d"
-dependencies = [
- "futures-core",
- "futures-task",
- "futures-util",
-]
-
-[[package]]
-name = "futures-io"
-version = "0.3.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cecba35d7ad927e23624b22ad55235f2239cfa44fd10428eecbeba6d6a717718"
-
-[[package]]
-name = "futures-macro"
-version = "0.3.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e835b70203e41293343137df5c0664546da5745f82ec9b84d40be8336958447b"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.117",
-]
-
-[[package]]
-name = "futures-sink"
-version = "0.3.32"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c39754e157331b013978ec91992bde1ac089843443c49cbc7f46150b0fad0893"
 
 [[package]]
 name = "futures-task"
@@ -877,13 +810,8 @@ version = "0.3.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "389ca41296e6190b48053de0321d02a77f32f8a5d2461dd38762c0593805c6d6"
 dependencies = [
- "futures-channel",
  "futures-core",
- "futures-io",
- "futures-macro",
- "futures-sink",
  "futures-task",
- "memchr",
  "pin-project-lite",
  "slab",
 ]
@@ -2171,34 +2099,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "serde_path_to_error"
-version = "0.1.20"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "10a9ff822e371bb5403e391ecd83e182e0e77ba7f6fe0160b795797109d1b457"
-dependencies = [
- "itoa",
- "serde",
- "serde_core",
-]
-
-[[package]]
 name = "serde_spanned"
 version = "0.6.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3"
 dependencies = [
- "serde",
-]
-
-[[package]]
-name = "serde_urlencoded"
-version = "0.7.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3491c14715ca2294c4d6a88f15e84739788c1d030eed8c110436aafdaa2f3fd"
-dependencies = [
- "form_urlencoded",
- "itoa",
- "ryu",
  "serde",
 ]
 
@@ -2287,9 +2192,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-api"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67839c2fcb3612b7467ee17a8cd70ac104a05b5514cdefbc930d309e66c5f204"
+checksum = "535bde4074183d485dbb48d60e3ed9fb2ba97b8a03e9e02abeb12486879caf4c"
 dependencies = [
  "paste",
  "quick-xml",
@@ -2325,9 +2230,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "63ed54c1f61595d8d95ceee983a3c2d58ba30daaab41937333b3ef6c8534a0ea"
+checksum = "7a556f07056c3c839c2a3a4a0bc755c6514d22decc5cac87db582f7a1072b98d"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -2342,9 +2247,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-callback-server"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f36637ec374ce024550163342aaaa443fa69d012e2df49b646b332880607c9d6"
+checksum = "d0f79dea302e62bae48c831868e90749baa9ead3b014dab2b61a7da090327437"
 dependencies = [
  "axum",
  "if-addrs",
@@ -2354,9 +2259,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-discovery"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "16c788bc7ece6346f1e3384b2ba831bf7a609c9aa1f7837e4316c6596be8fc05"
+checksum = "01a0a4548f2977a5fd9ad4fdef4cee8783b410bba208a412054b94b21afb5a1f"
 dependencies = [
  "if-addrs",
  "quick-xml",
@@ -2369,14 +2274,13 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-event-manager"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0b28f5ff2556ffad3dbebb4baaedb32b53ca8ebe28ccc8afd2bf0b295e9d2074"
+checksum = "60bcc0c760a1beb7da9e5073126c077e9547c1882a5967f5281791154e29a99a"
 dependencies = [
- "parking_lot",
  "sonos-api",
- "sonos-sdk-discovery",
  "sonos-sdk-stream",
+ "sublease",
  "thiserror 2.0.20",
  "tokio",
  "tracing",
@@ -2384,9 +2288,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-soap-client"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "598e088c82938a92486e304fd2c9009f650f9b9c9aaf1d27ad6a805f2aeb77b5"
+checksum = "45284e9df381b7096fece66c3dcf87121603c49206804480006e0a91472fc38c"
 dependencies = [
  "quick-xml",
  "thiserror 2.0.20",
@@ -2396,9 +2300,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-state"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cdd79d8fae90fda229417571a6dced67877712b351114584a5e137c1bb589660"
+checksum = "d741154f34bba91d50a9d4a7329950adaa35d4db9a68d06c9219f8bfe9c7e550"
 dependencies = [
  "parking_lot",
  "quick-xml",
@@ -2414,13 +2318,10 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-stream"
-version = "0.11.2"
+version = "0.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4163958e99068321264a17139406f39fc194461730bd8058bf93ffb833e77e65"
+checksum = "57ef792a4c994dae809d38ec6ace311832e78e4806e3e27ee7851cc73539ab24"
 dependencies = [
- "async-trait",
- "futures",
- "serde_json",
  "sonos-api",
  "sonos-sdk-callback-server",
  "thiserror 2.0.20",
@@ -2467,6 +2368,12 @@ dependencies = [
  "rustversion",
  "syn 2.0.117",
 ]
+
+[[package]]
+name = "sublease"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f4aa03beca6fe6d1dba0bcaefa2cc1edda276a22bd676495993d59a803d7386f"
 
 [[package]]
 name = "subtle"
@@ -2605,12 +2512,9 @@ version = "1.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "27ad5e34374e03cfffefc301becb44e9dc3c17584f414349ebe29ed26661822d"
 dependencies = [
- "bytes",
  "libc",
  "mio",
- "parking_lot",
  "pin-project-lite",
- "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",
@@ -2681,7 +2585,6 @@ dependencies = [
  "tokio",
  "tower-layer",
  "tower-service",
- "tracing",
 ]
 
 [[package]]
@@ -2702,7 +2605,6 @@ version = "0.1.44"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100"
 dependencies = [
- "log",
  "pin-project-lite",
  "tracing-attributes",
  "tracing-core",
@@ -2823,8 +2725,6 @@ dependencies = [
  "once_cell",
  "rustls",
  "rustls-pki-types",
- "serde",
- "serde_json",
  "url",
  "webpki-roots 0.26.11",
 ]

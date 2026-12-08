@@ -64,19 +64,6 @@ fn main() -> Result<(), sonos_sdk::SdkError> {
 }
 ```
 
-### `SonosSystem::from_discovered_devices(devices: Vec<Device>)` (test-support only)
-
-Available when the `test-support` Cargo feature is enabled. Use this in integration
-tests when you have already called `sonos_discovery::get()` yourself.
-
-```rust
-use sonos_sdk::SonosSystem;
-
-// Only available with `test-support` feature
-let devices = sonos_discovery::get_with_timeout(std::time::Duration::from_secs(5));
-let system = SonosSystem::from_discovered_devices(devices)?;
-```
-
 ### `SonosSystem::with_speakers(names: &[&str]) -> SonosSystem` (test-support only)
 
 Creates an in-memory system with synthetic speaker data — no SSDP, no event manager,
@@ -104,7 +91,6 @@ rediscovery. Use them when tests need real `Device` values without network cost.
 | Constructor | Topology |
 |---|---|
 | `from_devices_offline(devices: Vec<Device>) -> Result<Self, SdkError>` | None |
-| `from_devices_offline_with_topology(devices, seed: impl FnOnce(&Self))` | Seeded by the closure (crate-internal state, so of limited use downstream) |
 | `from_devices_offline_with_groups(devices, groups: Vec<(GroupId, SpeakerId, Vec<SpeakerId>)>)` | Explicit `(group id, coordinator, members)` list — the way to build multi-member groups from outside the SDK |
 | `from_devices_offline_with_home_theaters(devices, groups, home_theaters: Vec<(SpeakerId, Vec<(SpeakerId, SatelliteRole)>)>)` | Groups as above, plus each main speaker's satellites. Satellite devices belong in `devices` too; they are excluded from the speaker map as in production. List satellites in display order |
 
@@ -765,39 +751,23 @@ pub type GroupVolumeChangeableHandle = GroupPropertyHandle<GroupVolumeChangeable
 
 ## 6. Discovery API
 
-`sonos_discovery` is an internal crate re-exported through the SDK as
-`sonos_sdk::sonos_discovery`, so no extra dependency is needed. To depend on it
-directly, note it is published as `sonos-sdk-discovery`:
+`SonosSystem::new()` runs discovery itself, so the CLI never calls it directly. With the
+`test-support` feature, the SDK re-exports only the `Device` type, as
+`sonos_sdk::sonos_discovery::Device`, for building offline systems in tests.
+
+The discovery functions (`get`, `get_with_timeout`, and the streaming `get_iter` /
+`get_iter_with_timeout`) live in the internal crate `sonos-sdk-discovery`; the SDK does
+not re-export them. Depending on that crate directly is the only way to use them, for
+example for a startup screen that lists speakers as they are found:
 
 ```toml
 [dependencies]
-sonos-discovery = { package = "sonos-sdk-discovery", version = "0.10" }
+sonos-discovery = { package = "sonos-sdk-discovery", version = "0.12" }
 ```
 
-### Free functions
-
-| Function | Signature | Description |
-|---|---|---|
-| `get()` | `-> Vec<Device>` | Discover with 3-second SSDP timeout |
-| `get_with_timeout(timeout)` | `(Duration) -> Vec<Device>` | Custom timeout |
-| `get_iter()` | `-> DiscoveryIterator` | Streaming iterator, 3-second timeout |
-| `get_iter_with_timeout(timeout)` | `(Duration) -> DiscoveryIterator` | Streaming iterator, custom timeout |
-
-`get_iter()` yields `DeviceEvent::Found(Device)` as each device is discovered, allowing
-early termination as soon as you have found the speaker you need.
-
-```rust
-use sonos_discovery::{get_iter, DeviceEvent};
-
-for event in get_iter() {
-    if let DeviceEvent::Found(device) = event {
-        if device.name == "Living Room" {
-            println!("Found it at {}", device.ip_address);
-            break;
-        }
-    }
-}
-```
+`get_iter()` does not stream SSDP responses: its first `next()` blocks for the whole
+search, then each later `next()` fetches one device description and yields
+`DeviceEvent::Found(Device)`.
 
 ### `Device` struct
 
@@ -933,7 +903,6 @@ pub enum SdkError {
     EventManager(String),            // Event manager setup failure
     SpeakerNotFound(String),         // No speaker with given name/id
     InvalidIpAddress,                // Could not parse IP from discovery data
-    WatcherClosed,                   // Property watcher channel was closed
     FetchFailed(String),             // fetch() could not get a value
     ValidationFailed(ValidationError), // Parameter out of range
     InvalidOperation(String),        // Logical constraint violation (e.g. add coordinator to itself)
@@ -957,8 +926,7 @@ match speaker.set_volume(150) {
 
 Wraps SOAP-level failures. `sonos-sdk` does **not** re-export `ApiError`, so
 downstream crates cannot name its variants. To tell an unreachable speaker apart
-from one that answered with an error, use `SdkError::is_network_error()`, which
-checks both the direct and the state-wrapped paths.
+from one that answered with an error, use `SdkError::is_network_error()`.
 
 ```rust
 pub enum ApiError {
@@ -967,7 +935,6 @@ pub enum ApiError {
     SoapFault(u16),             // Device returned SOAP fault (error code)
     InvalidParameter(String),   // Parameter rejected before or by the device
     SubscriptionError(String),  // UPnP event subscription failure
-    DeviceError(String),        // Device-specific error (e.g. not coordinator)
 }
 ```
 
@@ -977,19 +944,7 @@ Surfaces through `SdkError::StateError`:
 
 ```rust
 pub enum StateError {
-    Init(String),
-    Parse(String),
-    Api(ApiError),
-    AlreadyRunning,
-    ShutdownFailed,
-    LockError(String),
-    SpeakerNotFound(SpeakerId),
-    InvalidUrl(String),
-    InitializationFailed(String),
-    DeviceRegistrationFailed(String),
-    SubscriptionFailed(String),
-    InvalidIpAddress(String),
-    LockPoisoned,
+    InvalidIpAddress(String),   // A discovered device's IP did not parse
 }
 ```
 
