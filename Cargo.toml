@@ -34,9 +34,9 @@ sonos-sdk = "0.13"
 clap = { version = "4", features = ["derive"] }
 
 # TUI
-ratatui = "0.29"
+ratatui = "0.30"
 crossterm = "0.29"
-ratatui-image = { version = "3", features = ["crossterm"] }
+ratatui-image = { version = "12", default-features = false, features = ["crossterm", "image-defaults"] }
 image = "0.25"
 
 # HTTP (sync image fetching)
