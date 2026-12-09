@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.13.3](https://github.com/tatimblin/sonos-cli/compare/v0.13.2...v0.13.3) - 2026-12-09
+
+### Fixed
+
+- pick up sonos-sdk 0.14.1 reboot detection
+
 ## [0.13.2](https://github.com/tatimblin/sonos-cli/compare/v0.13.1...v0.13.2) - 2026-12-08
 
 ### Fixed
