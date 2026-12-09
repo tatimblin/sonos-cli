@@ -42,7 +42,7 @@ How each kind of value is written:
 - `bass` and `treble`: signed, e.g. `+2 → -1`.
 - `play_mode`: the CLI's existing names, e.g. `shuffle-no-repeat`.
 - `group_membership`: `joined X`, `left X` or `standalone`.
-- The human format skips `transitioning` and doesn't store it as the previous value, so a track change shows only `playing`, not a `transitioning` blip.
+- The human format skips `transitioning` and doesn't store it as the previous value, and a value equal to the last one is skipped, so a track change shows only the new `current_track`.
 
 **`--json`** prints NDJSON: one compact object per line, versioned with `"v":1`:
 - `time` is RFC 3339 UTC with milliseconds.
@@ -65,7 +65,7 @@ How each kind of value is written:
 - **Both given:** `-g` wins, following `resolve_target` (`src/cli/resolve.rs:28`).
 - **Filters re-evaluate as topology changes.** Aliases resolve as usual.
 - **`-p KEY`** (repeatable) narrows the output to those properties. Keys are validated, and shell completion offers them.
-- **Default set:** every property. `position` shows where playback paused or a track started; `sleep_timer` appears only when a timer is set or read.
+- **Default set:** every property. `position` shows where playback paused or a track started; `sleep_timer` appears only when something reads the timer, since speakers do not announce it.
 - **Flag conflicts** give a validation error, exit 2:
   - `--offline`, because watch needs live speakers;
   - `--quiet`, because it would print nothing.
@@ -161,3 +161,11 @@ How each kind of value is written:
    - With `NO_COLOR=1`, or when piped, there is no color.
    - Try the `-s Kitchen`, `-g "Living Room"`, `-p volume` and `--initial` options.
 3. Open a PR on `feat/watch` in sonos-cli. Release through the existing release-please flow; don't bump versions by hand.
+
+## Revisions after the live run
+
+Grouping Kitchen out of and back into a live Bedroom group showed three gaps, now fixed:
+
+- **Repeats.** The new group id made the SDK report `group_volume 31 → 31`, `group_mute` and `group_volume_changeable` again. The tracker now skips a value equal to the last one.
+- **A joining member's own transport.** Kitchen reported `playing` an `x-rincon:` track before the topology event said it had joined, so it briefly looked like a coordinator. Events are now held until the stream is quiet for 250 ms (1 s at most) and judged against the state after the burst. Coordinator-level events from a speaker whose track is `x-rincon:` (`PlaybackSource::GroupFollower`) are dropped as a backstop.
+- **Sleep timer.** `sonos sleep 30m` never shows: AVTransport events carry only `SleepTimerGeneration`, and polling does not fetch the timer. This is listed as an SDK follow-up.

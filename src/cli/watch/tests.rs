@@ -5,7 +5,7 @@
 
 use super::*;
 use sonos_sdk::sonos_discovery::Device;
-use sonos_sdk::{GroupVolume, PlaybackState, Volume};
+use sonos_sdk::{CurrentTrack, GroupVolume, PlaybackState, Volume};
 
 const LR: &str = "RINCON_LR";
 const KITCHEN: &str = "RINCON_KITCHEN";
@@ -62,8 +62,9 @@ fn watcher<'a>(system: &'a SonosSystem, global: &GlobalFlags, args: &WatchArgs) 
 fn drain(watcher: &mut Watcher, changes: &sonos_sdk::ChangeIterator) -> Vec<String> {
     let mut out = Vec::new();
     for event in changes.try_iter() {
-        watcher.handle(&event, &mut out).expect("writes");
+        watcher.push(event, &mut out).expect("writes");
     }
+    watcher.flush(&mut out).expect("writes");
     String::from_utf8(out)
         .expect("utf-8")
         .lines()
@@ -171,8 +172,9 @@ fn json_lines_parse_and_name_the_speaker() {
 
     let mut out = Vec::new();
     for event in changes.try_iter() {
-        w.handle(&event, &mut out).unwrap();
+        w.push(event, &mut out).unwrap();
     }
+    w.flush(&mut out).unwrap();
     let text = String::from_utf8(out).unwrap();
     let v: serde_json::Value = serde_json::from_str(text.trim()).expect("one JSON line");
     assert_eq!(v["type"], "volume");
@@ -419,4 +421,63 @@ fn every_property_is_watched_by_default() {
     ] {
         assert!(w.watches.holds(&id(LR), key), "{key:?}");
     }
+}
+
+/// Events wait for the stream to go quiet, so each is judged against the state
+/// after the whole burst has landed.
+#[test]
+fn events_are_held_until_the_stream_goes_quiet() {
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    system
+        .state_manager()
+        .set_property(&id(OFFICE), Volume::new(20));
+
+    let mut out = Vec::new();
+    for event in changes.try_iter() {
+        w.push(event, &mut out).expect("writes");
+    }
+    assert!(out.is_empty(), "printed before the burst ended");
+    w.flush(&mut out).expect("writes");
+    assert_eq!(String::from_utf8(out).expect("utf-8").lines().count(), 1);
+}
+
+/// A speaker joining a group reports `playing` an `x-rincon:` track before the
+/// topology says it joined. Its own transport is noise; the coordinator's is
+/// the one that counts.
+#[test]
+fn a_speaker_following_another_does_not_report_playback() {
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let follower = CurrentTrack {
+        uri: Some(format!("x-rincon:{LR}")),
+        ..CurrentTrack::new()
+    };
+    let state = system.state_manager();
+    state.set_property(&id(OFFICE), follower);
+    state.set_property(&id(OFFICE), PlaybackState::Playing);
+
+    assert_eq!(drain(&mut w, &changes), Vec::<String>::new());
+}
+
+/// A filter decides what prints, not what is remembered: a group a speaker
+/// rejoins shows its volume moving from where it really was.
+#[test]
+fn values_hidden_by_the_filter_still_count_as_previous() {
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let state = system.state_manager();
+
+    // A view that leaves Living Room out, as `-s Kitchen` does while Kitchen is
+    // out of its group.
+    w.filter = Filter::Speaker(id(OFFICE));
+    state.set_property(&id(LR), Volume::new(20));
+    assert_eq!(drain(&mut w, &changes), Vec::<String>::new());
+
+    w.filter = Filter::All;
+    state.set_property(&id(LR), Volume::new(25));
+    assert_eq!(drain(&mut w, &changes), ["Living Room volume 20 → 25"]);
 }

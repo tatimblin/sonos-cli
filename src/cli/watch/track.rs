@@ -117,6 +117,15 @@ impl Tracker {
             return Verdict::Skip;
         }
         let pair = (speaker.clone(), change.key());
+        // A regroup gives the group a new id, and the SDK reports every group
+        // value again under it even when nothing changed.
+        if self
+            .last
+            .get(&pair)
+            .is_some_and(|last| same_value(last, change))
+        {
+            return Verdict::Skip;
+        }
         let previous = self.last.insert(pair.clone(), change.clone());
         if previous.is_some() || self.initial {
             return Verdict::Print(previous);
@@ -131,6 +140,12 @@ impl Tracker {
             Verdict::Print(None)
         }
     }
+}
+
+/// Whether two changes carry the same value. `PropertyChange` has no
+/// `PartialEq`, but every value it carries does, and `Debug` shows all of it.
+fn same_value(a: &PropertyChange, b: &PropertyChange) -> bool {
+    format!("{a:?}") == format!("{b:?}")
 }
 
 /// Which events the user asked for.
@@ -188,6 +203,24 @@ mod tests {
     }
 
     #[test]
+    fn a_repeated_value_is_not_a_change() {
+        let start = Instant::now();
+        let mut t = Tracker::new(Duration::ZERO, false, true);
+        t.observe(&id("A"), &volume(20), start);
+        assert!(matches!(
+            t.observe(&id("A"), &volume(20), start),
+            Verdict::Skip
+        ));
+        assert_eq!(
+            printed(t.observe(&id("A"), &volume(21), start))
+                .flatten()
+                .map(|p| format!("{p:?}")),
+            Some(format!("{:?}", volume(20))),
+            "the repeat must not replace the previous value"
+        );
+    }
+
+    #[test]
     fn first_value_inside_the_settle_window_is_a_silent_baseline() {
         let start = Instant::now();
         let mut t = Tracker::new(Duration::from_secs(3), false, true);
@@ -238,11 +271,15 @@ mod tests {
         let moving = PropertyChange::PlaybackState(PlaybackState::Transitioning);
         t.observe(&id("A"), &playing, start);
         assert!(matches!(t.observe(&id("A"), &moving, start), Verdict::Skip));
-        let previous = printed(t.observe(&id("A"), &playing.clone(), start));
-        // Same state again: the store would not emit it, but if it did the
-        // previous value must be `playing`, not the hidden `transitioning`.
+        // A track change: `playing` again is no change once `transitioning` is
+        // hidden, so only the new track prints.
         assert!(matches!(
-            previous,
+            t.observe(&id("A"), &playing, start),
+            Verdict::Skip
+        ));
+        let paused = PropertyChange::PlaybackState(PlaybackState::Paused);
+        assert!(matches!(
+            printed(t.observe(&id("A"), &paused, start)),
             Some(Some(PropertyChange::PlaybackState(PlaybackState::Playing)))
         ));
     }

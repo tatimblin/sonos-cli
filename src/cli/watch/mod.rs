@@ -13,7 +13,9 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, Utc};
-use sonos_sdk::{ChangeEvent, GroupId, PropertyChange, SonosSystem, SpeakerId};
+use sonos_sdk::{
+    ChangeEvent, CurrentTrack, GroupId, PlaybackSource, PropertyChange, SonosSystem, SpeakerId,
+};
 
 use clap::ValueEnum;
 
@@ -32,6 +34,12 @@ const SETTLE: Duration = Duration::from_secs(3);
 /// How long to wait for an event before doing idle work (re-syncing watches
 /// after a regroup, the startup checks).
 const IDLE: Duration = Duration::from_millis(250);
+
+/// The longest an event is held before printing. Events are held until the
+/// stream goes quiet, because one change arrives as several events whose order
+/// is not settled: a speaker joining a group reports its new transport before
+/// the topology that says it is now a member.
+const HOLD: Duration = Duration::from_secs(1);
 
 /// The parsed `watch` arguments.
 #[derive(Debug, Clone, Default)]
@@ -66,16 +74,28 @@ pub fn run(
     let mut out = io::stdout().lock();
     loop {
         let written = match changes.recv_timeout(IDLE) {
-            Some(event) => watcher.handle(&event, &mut out),
-            None => match watcher.idle(Instant::now()) {
-                Some(code) => return code,
-                None => Ok(()),
+            Some(event) => watcher.push(event, &mut out),
+            None => match watcher.flush(&mut out) {
+                Ok(()) => match watcher.idle(Instant::now()) {
+                    Some(code) => return code,
+                    None => Ok(()),
+                },
+                Err(e) => Err(e),
             },
         };
         if let Err(e) = written {
             return write_failed(&e);
         }
     }
+}
+
+/// Whether `speaker` is playing whatever another speaker plays.
+fn follows_another(change: &PropertyChange, system: &SonosSystem, speaker: &SpeakerId) -> bool {
+    let track = match change {
+        PropertyChange::CurrentTrack(track) => Some(track.clone()),
+        _ => system.state_manager().get_property::<CurrentTrack>(speaker),
+    };
+    track.and_then(|t| t.source()) == Some(PlaybackSource::GroupFollower)
 }
 
 /// A closed pipe (`sonos watch | head`) is a normal way to stop.
@@ -109,6 +129,8 @@ pub struct Watcher<'a> {
     settle: Duration,
     checked: bool,
     dirty: bool,
+    /// Events received but not yet printed; see [`HOLD`].
+    pending: Vec<ChangeEvent>,
 }
 
 impl<'a> Watcher<'a> {
@@ -180,6 +202,7 @@ impl<'a> Watcher<'a> {
             settle,
             checked: false,
             dirty: false,
+            pending: Vec::new(),
         };
         watcher.sync(now);
         Ok(watcher)
@@ -196,8 +219,26 @@ impl<'a> Watcher<'a> {
         }
     }
 
+    /// Hold `event` until the stream goes quiet, or print what is held once the
+    /// oldest event has waited [`HOLD`].
+    pub fn push(&mut self, event: ChangeEvent, out: &mut impl Write) -> io::Result<()> {
+        self.pending.push(event);
+        if self.pending[0].timestamp.elapsed() >= HOLD {
+            self.flush(out)?;
+        }
+        Ok(())
+    }
+
+    /// Print every held event, judged against the state as it is now.
+    pub fn flush(&mut self, out: &mut impl Write) -> io::Result<()> {
+        for event in std::mem::take(&mut self.pending) {
+            self.handle(&event, out)?;
+        }
+        Ok(())
+    }
+
     /// Print `event` if it is one the user asked for.
-    pub fn handle(&mut self, event: &ChangeEvent, out: &mut impl Write) -> io::Result<()> {
+    fn handle(&mut self, event: &ChangeEvent, out: &mut impl Write) -> io::Result<()> {
         let change = &event.change;
         if matches!(change, PropertyChange::GroupMembership(_)) {
             self.dirty = true;
@@ -218,6 +259,21 @@ impl<'a> Watcher<'a> {
         {
             return Ok(());
         }
+        // A speaker that follows a coordinator still reports its own transport,
+        // as `playing` an `x-rincon:` track. That is noise even before the
+        // topology catches up to say it joined.
+        if level == Level::Coordinator && follows_another(change, self.system, &event.speaker_id) {
+            return Ok(());
+        }
+        // Every value is remembered, printed or not, so the next line that does
+        // print shows the true previous value.
+        let previous = match self
+            .tracker
+            .observe(&event.speaker_id, change, event.timestamp)
+        {
+            Verdict::Print(previous) => previous,
+            Verdict::Baseline | Verdict::Skip => return Ok(()),
+        };
         // A speaker alone in its group reports every volume or mute change twice,
         // as its own and as the group's. The text keeps one; JSON keeps both for
         // programs that track the group's value.
@@ -235,14 +291,6 @@ impl<'a> Watcher<'a> {
         {
             return Ok(());
         }
-
-        let previous = match self
-            .tracker
-            .observe(&event.speaker_id, change, event.timestamp)
-        {
-            Verdict::Print(previous) => previous,
-            Verdict::Baseline | Verdict::Skip => return Ok(()),
-        };
 
         let line = Line {
             time: wall_time(event.timestamp),

@@ -738,7 +738,7 @@ A long-running command that streams state changes, for people watching a termina
 - [x] `-p KEY` (repeatable) narrows the properties; `--speaker` / `--group` filters follow regrouping
 - [x] Group properties print once, labelled with the group; watches re-sync on every regroup
 - [x] Closed pipe exits 0; `NO_COLOR` and non-TTY output are uncolored
-- [ ] SDK follow-ups: re-route member watches on regroup, a `watch_all()` helper, a group id on `ChangeEvent`
+- [ ] SDK follow-ups: re-route member watches on regroup, a `watch_all()` helper, a group id on `ChangeEvent`, and an evented sleep timer (fetch it when `SleepTimerGeneration` changes)
 
 **Exit criteria:** `sonos watch` and `sonos watch --json | jq .` show every change made in the Sonos app, once each, across a regroup.
 

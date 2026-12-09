@@ -1023,9 +1023,12 @@ of the text output and the JSON `type`:
 
 All are shown by default; `-p` only narrows. `position` is read when playback
 starts, stops or changes track, so it shows where a track paused rather than
-ticking along. `sleep_timer` appears only when a timer is set or read, since
-speakers do not report it on their own. Group properties are printed once, labelled with
-the group: its coordinator's name and `+N` for its other members. The text output
+ticking along. Speakers do not announce sleep timer changes, so `sleep_timer`
+appears only when something else reads the timer; setting one with `sonos sleep`
+does not show. Group properties are printed once, labelled with
+the group: its coordinator's name and `+N` for its other members. A value equal to
+the last one printed is skipped, as happens when a regroup makes the speakers
+report every group value again. The text output
 leaves out the brief `transitioning` state between tracks, and the group volume
 and mute of a speaker alone in its group, which repeat its own; `--json` keeps both.
 
@@ -1058,7 +1061,9 @@ $ sonos watch --json
 Values are numbers, booleans, lowercase snake_case strings, or objects for
 `current_track`, `position`, `sleep_timer` and `group_membership`. Lines are written
 as they happen, so `sonos watch --json | jq .` and log shippers (Vector, Fluent Bit,
-Promtail) read them live.
+Promtail) read them live. Each change is held until the speakers go quiet for a
+quarter second (a second at most), so a speaker joining a group is judged by the
+group it joined rather than by its transport's report from a moment before.
 
 **Stopping:** Ctrl-C ends the run. A closed pipe (`sonos watch | head`) exits 0.
 
