@@ -15,6 +15,8 @@ use std::time::{Duration, Instant, SystemTime};
 use chrono::{DateTime, Utc};
 use sonos_sdk::{ChangeEvent, GroupId, PropertyChange, SonosSystem, SpeakerId};
 
+use clap::ValueEnum;
+
 use crate::cli::{find_group, find_speaker, GlobalFlags, WatchKey};
 use crate::config::Config;
 use crate::errors::CliError;
@@ -142,8 +144,9 @@ impl<'a> Watcher<'a> {
             Filter::All
         };
 
+        // Everything by default: flags narrow what is shown, never reveal it.
         let selected = if args.properties.is_empty() {
-            WatchKey::defaults()
+            WatchKey::value_variants().to_vec()
         } else {
             args.properties.clone()
         };

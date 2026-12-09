@@ -161,11 +161,7 @@ fn text(change: &PropertyChange) -> Option<String> {
         PropertyChange::SpeechEnhancement(v) => on_off(v.0),
         PropertyChange::AudioDelay(v) => v.0.to_string(),
         PropertyChange::PlaybackState(s) => playback(s).to_string(),
-        PropertyChange::Position(p) => format!(
-            "{} / {}",
-            format_time_ms(p.position_ms),
-            format_time_ms(p.duration_ms)
-        ),
+        PropertyChange::Position(p) => position(p.position_ms, p.duration_ms),
         PropertyChange::CurrentTrack(t) => track_display(t),
         PropertyChange::PlayMode(m) => play_mode(m).replace('_', "-"),
         PropertyChange::CrossfadeMode(v) => on_off(v.0),
@@ -185,6 +181,20 @@ fn text(change: &PropertyChange) -> Option<String> {
             return None;
         }
     })
+}
+
+/// `1:23 / 4:56`. A stream has no duration, and `1:23 / 0:00` would read as an
+/// error, so it shows only the time.
+fn position(position_ms: u64, duration_ms: u64) -> String {
+    if duration_ms == 0 {
+        format_time_ms(position_ms)
+    } else {
+        format!(
+            "{} / {}",
+            format_time_ms(position_ms),
+            format_time_ms(duration_ms)
+        )
+    }
 }
 
 fn playback(state: &PlaybackState) -> &'static str {
@@ -520,6 +530,12 @@ mod tests {
             json!({"group_id": "Living Room:1", "group_name": "Living Room", "is_coordinator": false})
         );
         assert_eq!(v["previous"]["group_name"], "Kitchen");
+    }
+
+    #[test]
+    fn position_without_a_duration_shows_only_the_time() {
+        assert_eq!(position(83_000, 0), "1:23");
+        assert_eq!(position(83_000, 296_000), "1:23 / 4:56");
     }
 
     #[test]

@@ -405,3 +405,18 @@ fn a_standalone_speakers_group_volume_is_text_noise_but_kept_in_json() {
         .set_group_property(&office_group, GroupVolume::new(31));
     assert_eq!(drain(&mut w, &changes).len(), 1);
 }
+
+/// Flags narrow what is shown, never reveal it: with no `-p`, every property
+/// is watched, including the rarely changing ones.
+#[test]
+fn every_property_is_watched_by_default() {
+    let system = grouped();
+    let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    for key in [
+        WatchKey::Position,
+        WatchKey::SleepTimer,
+        WatchKey::GroupVolumeChangeable,
+    ] {
+        assert!(w.watches.holds(&id(LR), key), "{key:?}");
+    }
+}

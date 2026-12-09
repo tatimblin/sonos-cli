@@ -1015,15 +1015,16 @@ of the text output and the JSON `type`:
 | `current_track` | group | `Artist - Title` |
 | `play_mode` | group | names as in `sonos mode` |
 | `crossfade_mode` | group | `on` / `off` |
-| `position` | group | `1:23 / 4:56` |
+| `position` | group | `1:23 / 4:56`; `1:23` for a stream with no duration |
 | `sleep_timer` | group | `29:58 left` / `off` |
 | `group_volume` | group | `30 → 28` |
 | `group_mute` | group | `muted` / `unmuted` |
 | `group_volume_changeable` | group | `adjustable` / `fixed` |
 
-All are shown by default except `position` (it does not tick, and is refetched
-with every track change), `sleep_timer` (speakers do not report it as an event)
-and `group_volume_changeable`. Group properties are printed once, labelled with
+All are shown by default; `-p` only narrows. `position` is read when playback
+starts, stops or changes track, so it shows where a track paused rather than
+ticking along. `sleep_timer` appears only when a timer is set or read, since
+speakers do not report it on their own. Group properties are printed once, labelled with
 the group: its coordinator's name and `+N` for its other members. The text output
 leaves out the brief `transitioning` state between tracks, and the group volume
 and mute of a speaker alone in its group, which repeat its own; `--json` keeps both.

@@ -114,8 +114,7 @@ pub enum Commands {
         /// Also print each property's value at startup
         #[arg(long)]
         initial: bool,
-        /// Only these properties (repeatable); defaults to all but position,
-        /// sleep_timer and group_volume_changeable
+        /// Only these properties (repeatable); all are shown by default
         #[arg(long = "property", short = 'p', value_enum)]
         properties: Vec<WatchKey>,
     },
@@ -260,23 +259,6 @@ impl WatchKey {
             Self::GroupMute => sonos_sdk::GroupMute::KEY,
             Self::GroupVolumeChangeable => sonos_sdk::GroupVolumeChangeable::KEY,
         }
-    }
-
-    /// The properties watched when `-p` is not given: all but the ones that only
-    /// add noise. `position` does not tick and is refetched with every track
-    /// change, `sleep_timer` is never evented, and `group_volume_changeable`
-    /// almost never changes.
-    pub fn defaults() -> Vec<WatchKey> {
-        Self::value_variants()
-            .iter()
-            .copied()
-            .filter(|k| {
-                !matches!(
-                    k,
-                    Self::Position | Self::SleepTimer | Self::GroupVolumeChangeable
-                )
-            })
-            .collect()
     }
 }
 

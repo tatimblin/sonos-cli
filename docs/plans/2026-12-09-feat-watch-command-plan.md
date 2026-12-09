@@ -20,7 +20,7 @@ The next feature after cleanup. `sonos watch` streams Sonos state changes until 
 
 **User decisions**
 - By default, print changes only. Startup values are a silent baseline, and `--initial` prints them.
-- Show every useful property by default. `-p` narrows the set.
+- Show every property by default. `-p` only narrows the set. (Revised after review: an earlier draft hid `position`, `sleep_timer` and `group_volume_changeable`; flags should narrow, never reveal.)
 
 ## Output
 
@@ -64,11 +64,8 @@ How each kind of value is written:
 - **`-s S`:** S's own properties, plus playback and group events for S's current group.
 - **Both given:** `-g` wins, following `resolve_target` (`src/cli/resolve.rs:28`).
 - **Filters re-evaluate as topology changes.** Aliases resolve as usual.
-- **`-p KEY`** (repeatable) replaces the default set. Keys are validated, and shell completion offers them.
-- **Default set:** every property except three that only add noise:
-  - `position` does not tick, and it is refetched with every track change, so it repeats `current_track`.
-  - `sleep_timer` never arrives in events.
-  - `group_volume_changeable` is noise.
+- **`-p KEY`** (repeatable) narrows the output to those properties. Keys are validated, and shell completion offers them.
+- **Default set:** every property. `position` shows where playback paused or a track started; `sleep_timer` appears only when a timer is set or read.
 - **Flag conflicts** give a validation error, exit 2:
   - `--offline`, because watch needs live speakers;
   - `--quiet`, because it would print nothing.
