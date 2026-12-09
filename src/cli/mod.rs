@@ -7,6 +7,7 @@ mod format;
 mod parse;
 mod resolve;
 mod run;
+pub mod watch;
 
 pub use commands::*;
 pub use config_cmd::{run_config_action, run_config_command};

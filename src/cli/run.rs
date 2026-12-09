@@ -54,6 +54,11 @@ pub fn run_command(
         Commands::Config {
             action: Some(action),
         } => run_config_action(&action, &mut config.clone()).map(CommandOutput::live),
+        // `main` runs `watch` directly: it streams until interrupted, which a
+        // single `CommandOutput` cannot carry.
+        Commands::Watch { .. } => Err(CliError::Validation(
+            "watch streams until interrupted; run it with cli::watch::run".to_string(),
+        )),
         Commands::Config { action: None } => Err(CliError::Validation(
             "missing config action (see `sonos config --help`)".to_string(),
         )),
