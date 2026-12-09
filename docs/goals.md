@@ -238,6 +238,14 @@ All accept `[--speaker NAME \| --group NAME]`.
 | `sonos sleep <DURATION>` | Set sleep timer (e.g. `30m`, `1h`) |
 | `sonos sleep cancel` | Cancel active sleep timer |
 
+### Watching
+
+| Command | Description |
+|---------|-------------|
+| `sonos watch` | Stream state changes, one line each, until Ctrl-C |
+| `sonos watch --json` | The same as NDJSON, for `jq` and log shippers |
+| `sonos watch -p volume -p current_track` | Only these properties |
+
 ---
 
 ## Architecture Decisions
@@ -249,7 +257,7 @@ All accept `[--speaker NAME \| --group NAME]`.
 | **Command structure** | Flat subcommands | Easy to type; no cognitive overhead of domain grouping |
 | **Targeting** | `--group` / `--speaker` flags; group wins if both | clig.dev: flags over positional args |
 | **Discovery** | Cached to `~/.config/sonos/cache.json`; 24h TTL; auto-rediscover on miss | 3s SSDP scan on every command would be terrible UX |
-| **Output** | Plain text, no JSON in v1 | YAGNI; `--json` easy to add later |
+| **Output** | Plain text; JSON only for `watch --json` (NDJSON) | YAGNI for one-off commands; a stream of events is what other tools consume |
 | **SDK threading** | Sync; `try_iter()` in TUI loop | SDK has no async surface; non-blocking polling keeps TUI responsive |
 
 ---
@@ -266,7 +274,7 @@ All accept `[--speaker NAME \| --group NAME]`.
 
 **Explicitly out of scope for v1:**
 - Music library browsing / search (SDK doesn't expose content directory yet)
-- `--json` output flag
+- `--json` output flag on one-off commands (`sonos watch --json` streams NDJSON; see Milestone 11)
 - `sonos tui --group NAME` deep-link
 - Alarm management (only snooze + query currently available in SDK)
 - Mouse support in TUI

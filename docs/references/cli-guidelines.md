@@ -168,7 +168,7 @@ carried by the exit code and stderr only.
 | `SONOS_CACHE_DIR` | Override the SDK's discovery-cache directory (absolute path only) |
 | `RUST_LOG` | Log filter when no `-v` is given (default `warn`) |
 
-`NO_COLOR` is not implemented yet.
+`NO_COLOR` is honored by `sonos watch`, the only command that colors its output: set to any value, it prints no ANSI codes.
 
 ### Config File: `config.toml`
 
@@ -257,6 +257,16 @@ The follow-up line comes from `CliError::recovery_hint()`: not-found and discove
 - **Ctrl-C exits immediately.** The TUI must restore the terminal on SIGINT (crossterm's `LeaveAlternateScreen` + `DisableRawMode`).
 - **No cleanup on Ctrl-C for one-off commands.** They complete atomically or fail; there is no partial state to clean up.
 - **Exit quickly.** Long-running discovery shows a progress indicator; it does not silently block.
+
+### Streaming commands
+
+`sonos watch` is the one command that runs until stopped. The rules for it, and for any later command like it:
+
+- **One line per event, written as it happens.** Never wrap stdout in a buffer that holds lines back: a pipe reader (`| jq`, a log shipper) must see each line immediately.
+- **A closed pipe is a normal exit.** A write that fails with `BrokenPipe` (`sonos watch | head`) exits 0 with no message. Never `println!` in the loop: it panics on a closed pipe.
+- **Ctrl-C ends the run** with the default SIGINT behavior. Subscriptions expire on the speakers' own timeout, so there is nothing to clean up.
+- **`--json` is NDJSON.** One compact object per line with a schema version (`"v":1`), never a pretty-printed or wrapping array.
+- **Diagnostics go to stderr** (no events yet, polling fallback), so stdout stays a clean event stream.
 
 ---
 

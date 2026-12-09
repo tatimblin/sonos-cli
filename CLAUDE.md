@@ -53,6 +53,11 @@ src/
     format.rs       ← output formatting for read commands
     complete.rs     ← dynamic shell-completion candidates
     config_cmd.rs   ← `sonos config` (runs before discovery)
+    watch/          ← `sonos watch`: streams changes until Ctrl-C (run from main, not run_command)
+      mod.rs        ← Watcher: setup, the event loop, one event → one line
+      subscribe.rs  ← WatchSet: one WatchHandle per (speaker, property), re-synced on regroup
+      track.rs      ← startup baseline, previous values, --speaker/--group filter
+      render.rs     ← text and NDJSON lines (pure)
   tui/
     mod.rs          ← run(): image-protocol detection, App::new, event loop
     app.rs          ← App (App::with_system for tests), Navigation, Tab (Speakers, Settings)

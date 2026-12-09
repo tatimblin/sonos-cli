@@ -729,6 +729,21 @@ Everything needed to hand this to someone who has never heard of it.
 
 ---
 
+## Milestone 11: Watch
+
+A long-running command that streams state changes, for people watching a terminal and for tools reading a pipe. Plan: `docs/plans/2026-12-09-feat-watch-command-plan.md`.
+
+- [x] `sonos watch`: one line per change until Ctrl-C; startup values are a silent baseline (`--initial` prints them)
+- [x] `--json`: NDJSON, schema version `v: 1`, keys `time`, `type`, `speaker`, `group`, `value`, `previous`
+- [x] `-p KEY` (repeatable) narrows the properties; `--speaker` / `--group` filters follow regrouping
+- [x] Group properties print once, labelled with the group; watches re-sync on every regroup
+- [x] Closed pipe exits 0; `NO_COLOR` and non-TTY output are uncolored
+- [ ] SDK follow-ups: re-route member watches on regroup, a `watch_all()` helper, a group id on `ChangeEvent`, and an evented sleep timer (fetch it when `SleepTimerGeneration` changes)
+
+**Exit criteria:** `sonos watch` and `sonos watch --json | jq .` show every change made in the Sonos app, once each, across a regroup.
+
+---
+
 ## What v1 Is Not
 
 These are out of scope. Not deferred — intentionally excluded from v1:
@@ -737,7 +752,7 @@ These are out of scope. Not deferred — intentionally excluded from v1:
 |---------|--------|
 | Music library browsing / search | SDK doesn't expose content directory service yet |
 | Alarm CRUD | SDK only exposes snooze + query of active alarm |
-| `--json` output flag | Not needed for v1 completeness goal |
+| `--json` on one-off commands | Not needed for v1 completeness goal (`watch --json` is in Milestone 11) |
 | `sonos tui --group NAME` deep-link | Nice-to-have; doesn't block completeness |
 | Mouse support in TUI | Keyboard-only is intentional |
 | Sonos account / streaming auth | Out of SDK scope entirely |

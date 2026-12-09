@@ -967,6 +967,113 @@ error: no active sleep timer (Living Room)
 
 ---
 
+## Watching
+
+### watch
+
+Stream state changes, one line each, until Ctrl-C. Nothing prints at startup:
+each property's first value is a silent baseline, and only what changes after
+that is shown.
+
+```
+sonos watch [--json] [--initial] [-p PROPERTY]... [--speaker NAME | --group NAME]
+```
+
+**Flags:**
+
+| Flag | Type | Required | Description |
+|------|------|----------|-------------|
+| `--json` | bool | no | One JSON object per line (NDJSON) instead of text |
+| `--initial` | bool | no | Also print each property's value at startup |
+| `--property KEY`, `-p KEY` | key | no | Only these properties; repeatable |
+| `--speaker NAME` | string | no | The speaker's own properties, plus playback and group properties of its current group |
+| `--group NAME` | string | no | The group's playback and group properties, and its members' own properties |
+
+With neither `--speaker` nor `--group`, every speaker is watched. `--group` wins
+when both are given. Filters follow regrouping: `--speaker Kitchen` shows the
+playback of whatever group Kitchen is in now.
+
+`--offline` and `--quiet` are usage errors (exit 2). `--require-live` exits 1
+if no speaker has reported anything within 3 seconds; without it, a warning goes
+to stderr and watching continues.
+
+**Properties.** `-p` takes the SDK property keys, which are also the second column
+of the text output and the JSON `type`:
+
+| Key | Reported by | Text |
+|-----|-------------|------|
+| `volume` | speaker | `32 → 35` |
+| `mute` | speaker | `muted` / `unmuted` |
+| `bass`, `treble` | speaker | signed, `+2 → -1` |
+| `loudness` | speaker | `on` / `off` |
+| `sub_enabled`, `surround_enabled`, `night_mode`, `speech_enhancement` | speaker | `on` / `off` |
+| `sub_level`, `surround_level`, `music_surround_level` | speaker | signed level |
+| `surround_mode` | speaker | `ambient` / `full` |
+| `audio_delay` | speaker | `0`–`5` |
+| `group_membership` | speaker | `joined Living Room`, `left Living Room`, `standalone`, `coordinator, +2 members` |
+| `playback_state` | group | `playing` / `paused` / `stopped` |
+| `current_track` | group | `Artist - Title` |
+| `play_mode` | group | names as in `sonos mode` |
+| `crossfade_mode` | group | `on` / `off` |
+| `position` | group | `1:23 / 4:56`; `1:23` for a stream with no duration |
+| `sleep_timer` | group | `29:58 left` / `off` |
+| `group_volume` | group | `30 → 28` |
+| `group_mute` | group | `muted` / `unmuted` |
+| `group_volume_changeable` | group | `adjustable` / `fixed` |
+
+All are shown by default; `-p` only narrows. `position` is read when playback
+starts, stops or changes track, so it shows where a track paused rather than
+ticking along. Speakers do not announce sleep timer changes, so `sleep_timer`
+appears only when something else reads the timer; setting one with `sonos sleep`
+does not show. Group properties are printed once, labelled with
+the group: its coordinator's name and `+N` for its other members. A value equal to
+the last one printed is skipped, as happens when a regroup makes the speakers
+report every group value again. The text output
+leaves out the brief `transitioning` state between tracks, and the group volume
+and mute of a speaker alone in its group, which repeat its own; `--json` keeps both.
+
+**Example:**
+
+```bash
+$ sonos watch
+14:03:22  Living Room       volume                32 → 35
+14:03:25  Living Room +1    playback_state        playing
+14:03:25  Living Room +1    current_track         Radiohead - Reckoner
+14:03:31  Living Room +1    group_volume          30 → 28
+14:03:40  Kitchen           group_membership      joined Living Room
+```
+
+The time is local. It is dimmed on a terminal, and plain when piped or when
+`NO_COLOR` is set.
+
+**JSON.** Each line is one compact object. `v` is the schema version, `time` is
+RFC 3339 UTC, `previous` is `null` when unknown, and `group` appears only on
+group properties, where `speaker` is the coordinator:
+
+```bash
+$ sonos watch --json
+{"v":1,"time":"2026-12-09T22:03:22.481Z","type":"volume","speaker":{"id":"RINCON_A","name":"Living Room"},"value":35,"previous":32}
+{"v":1,"time":"2026-12-09T22:03:25.102Z","type":"playback_state","speaker":{"id":"RINCON_A","name":"Living Room"},"group":{"id":"RINCON_A:12","name":"Living Room"},"value":"playing","previous":"paused"}
+{"v":1,"time":"2026-12-09T22:03:25.140Z","type":"current_track","speaker":{"id":"RINCON_A","name":"Living Room"},"group":{"id":"RINCON_A:12","name":"Living Room"},"value":{"title":"Reckoner","artist":"Radiohead","album":"In Rainbows","album_art_uri":null,"uri":"x-sonos-spotify:..."},"previous":null}
+{"v":1,"time":"2026-12-09T22:03:40.015Z","type":"group_membership","speaker":{"id":"RINCON_K","name":"Kitchen"},"value":{"group_id":"RINCON_A:13","group_name":"Living Room","is_coordinator":false},"previous":{"group_id":"RINCON_K:4","group_name":"Kitchen","is_coordinator":true}}
+```
+
+Values are numbers, booleans, lowercase snake_case strings, or objects for
+`current_track`, `position`, `sleep_timer` and `group_membership`. Lines are written
+as they happen, so `sonos watch --json | jq .` and log shippers (Vector, Fluent Bit,
+Promtail) read them live. Each change is held until the speakers go quiet for a
+quarter second (a second at most), so a speaker joining a group is judged by the
+group it joined rather than by its transport's report from a moment before.
+
+**Stopping:** Ctrl-C ends the run. A closed pipe (`sonos watch | head`) exits 0.
+
+**Limits:** speakers added to the network after `watch` starts are not picked up;
+restart it to include them. When UPnP events cannot reach this machine the SDK
+polls instead, and a one-line note goes to stderr: changes then arrive a few
+seconds late.
+
+---
+
 ## Configuration
 
 `config` commands never contact a speaker, so they run without discovery. With no action, `sonos config` prints its help and exits 2.

@@ -103,6 +103,21 @@ pub enum Commands {
         #[command(subcommand)]
         action: Option<QueueAction>,
     },
+    /// Stream state changes, one line each, until Ctrl-C
+    ///
+    /// Watches every speaker unless --speaker or --group narrows it. Startup
+    /// values are not printed; only what changes after that.
+    Watch {
+        /// Print one JSON object per line (NDJSON) instead of text
+        #[arg(long)]
+        json: bool,
+        /// Also print each property's value at startup
+        #[arg(long)]
+        initial: bool,
+        /// Only these properties (repeatable); all are shown by default
+        #[arg(long = "property", short = 'p', value_enum)]
+        properties: Vec<WatchKey>,
+    },
     /// Manage configuration
     Config {
         #[command(subcommand)]
@@ -180,6 +195,69 @@ impl PlayModeArg {
             Self::RepeatOne => sonos_sdk::PlayMode::RepeatOne,
             Self::Shuffle => sonos_sdk::PlayMode::Shuffle,
             Self::ShuffleNoRepeat => sonos_sdk::PlayMode::ShuffleNoRepeat,
+        }
+    }
+}
+
+/// A property `sonos watch` can report, named by its SDK key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, ValueEnum)]
+#[value(rename_all = "snake_case")]
+pub enum WatchKey {
+    Volume,
+    Mute,
+    Bass,
+    Treble,
+    Loudness,
+    SubEnabled,
+    SubLevel,
+    SurroundEnabled,
+    SurroundLevel,
+    MusicSurroundLevel,
+    SurroundMode,
+    NightMode,
+    SpeechEnhancement,
+    AudioDelay,
+    PlaybackState,
+    Position,
+    CurrentTrack,
+    PlayMode,
+    CrossfadeMode,
+    SleepTimer,
+    GroupMembership,
+    GroupVolume,
+    GroupMute,
+    GroupVolumeChangeable,
+}
+
+impl WatchKey {
+    /// The SDK property key, which is also the event's `type` in the output.
+    pub fn key(self) -> &'static str {
+        use sonos_sdk::Property;
+        match self {
+            Self::Volume => sonos_sdk::Volume::KEY,
+            Self::Mute => sonos_sdk::Mute::KEY,
+            Self::Bass => sonos_sdk::Bass::KEY,
+            Self::Treble => sonos_sdk::Treble::KEY,
+            Self::Loudness => sonos_sdk::Loudness::KEY,
+            Self::SubEnabled => sonos_sdk::SubEnabled::KEY,
+            Self::SubLevel => sonos_sdk::SubLevel::KEY,
+            Self::SurroundEnabled => sonos_sdk::SurroundEnabled::KEY,
+            Self::SurroundLevel => sonos_sdk::SurroundLevel::KEY,
+            Self::MusicSurroundLevel => sonos_sdk::MusicSurroundLevel::KEY,
+            Self::SurroundMode => sonos_sdk::SurroundMode::KEY,
+            Self::NightMode => sonos_sdk::NightMode::KEY,
+            Self::SpeechEnhancement => sonos_sdk::SpeechEnhancement::KEY,
+            Self::AudioDelay => sonos_sdk::AudioDelay::KEY,
+            Self::PlaybackState => sonos_sdk::PlaybackState::KEY,
+            Self::Position => "position",
+            Self::CurrentTrack => sonos_sdk::CurrentTrack::KEY,
+            Self::PlayMode => sonos_sdk::PlayMode::KEY,
+            Self::CrossfadeMode => sonos_sdk::CrossfadeMode::KEY,
+            Self::SleepTimer => sonos_sdk::SleepTimer::KEY,
+            Self::GroupMembership => "group_membership",
+            Self::GroupVolume => sonos_sdk::GroupVolume::KEY,
+            Self::GroupMute => sonos_sdk::GroupMute::KEY,
+            Self::GroupVolumeChangeable => sonos_sdk::GroupVolumeChangeable::KEY,
         }
     }
 }

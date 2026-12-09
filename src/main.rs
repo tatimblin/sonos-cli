@@ -9,7 +9,7 @@ use std::process::ExitCode;
 
 use sonos_sdk::{SdkError, SonosSystem};
 
-use sonos_cli::cli::{run_command, run_config_command, Cli, Commands};
+use sonos_cli::cli::{run_command, run_config_command, watch, Cli, Commands};
 use sonos_cli::config::Config;
 use sonos_cli::errors::is_discovery_failure;
 use sonos_cli::{diagnostics, liveness, logging, tui};
@@ -60,6 +60,22 @@ fn main() -> ExitCode {
                     return ExitCode::from(1);
                 }
             };
+
+            // `watch` streams until interrupted, so it has no single output for
+            // the liveness verdict below.
+            if let Commands::Watch {
+                json,
+                initial,
+                properties,
+            } = cmd
+            {
+                let args = watch::WatchArgs {
+                    json,
+                    initial,
+                    properties,
+                };
+                return watch::run(&system, &config, &cli.global, &args);
+            }
 
             match run_command(cmd, &system, &config, &cli.global) {
                 Ok(out) => {
