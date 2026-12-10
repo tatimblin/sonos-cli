@@ -1087,9 +1087,11 @@ $ sonos watch --diagnostics --initial -s Basement
   (`ZoneGroupState` is about 6 KB):
   `{"v":1,...,"type":"diagnostic","speaker":{...},"value":{"service":"RenderingControl","variable":"SubPolarity","channel":null,"value":"0"},"previous":null}`.
   `channel` is `null` except on RenderingControl levels; `previous` is always `null`.
-- Startup values follow the same rule as properties: each variable's first value
-  is a silent baseline unless `--initial` is given. After that a variable prints
-  each time its value changes. The SDK reports a variable only when it differs from
+- Each variable's first value from each speaker is a silent baseline unless
+  `--initial` is given, whenever it arrives: a speaker that started out polling
+  and sends its first NOTIFY minutes later does not flood the output with every
+  variable of the service. After that a variable prints each time its value
+  changes. The SDK reports a variable only when it differs from
   the last value that speaker sent, so a NOTIFY that repeats unchanged values
   prints nothing, and `watch` adds no dedupe of its own.
 - Diagnostics open no subscription. They report the NOTIFYs of the services the

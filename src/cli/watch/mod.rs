@@ -233,12 +233,6 @@ impl<'a> Watcher<'a> {
             }
         }
         for (id, key) in self.watches.sync(self.system, &self.watched) {
-            // A new watch may open a subscription, whose first NOTIFY reports
-            // every variable of its service: a silent baseline, as for the
-            // property itself.
-            if self.diagnostics.is_some() {
-                self.tracker.arm_diagnostics(id.clone(), now);
-            }
             self.tracker.arm(id, key.key(), now);
         }
     }
@@ -378,10 +372,7 @@ impl<'a> Watcher<'a> {
         if self.diagnostics.is_none() {
             return Ok(());
         }
-        if !self
-            .tracker
-            .observe_diagnostic(&event.speaker_id, raw, event.timestamp)
-        {
+        if !self.tracker.observe_diagnostic(&event.speaker_id, raw) {
             return Ok(());
         }
         let state = self.system.state_manager();

@@ -129,8 +129,6 @@ pub struct Tracker {
     seen: bool,
     /// Raw variables each speaker has reported, by [`diag_name`].
     diag_seen: HashSet<(SpeakerId, String)>,
-    /// When each speaker last gained a subscription its diagnostics cover.
-    diag_armed: HashMap<SpeakerId, Instant>,
 }
 
 impl Tracker {
@@ -146,40 +144,22 @@ impl Tracker {
             hide_transitioning,
             seen: false,
             diag_seen: HashSet::new(),
-            diag_armed: HashMap::new(),
         }
-    }
-
-    /// Start a settle window for `speaker`'s raw variables: its diagnostics
-    /// just began, or it gained a subscription whose first NOTIFY will report
-    /// every variable that service has.
-    pub fn arm_diagnostics(&mut self, speaker: SpeakerId, now: Instant) {
-        self.diag_armed.insert(speaker, now);
     }
 
     /// Whether to print a raw variable.
     ///
     /// The SDK reports a variable only when its value differs from the last one
     /// that speaker sent, so every report after the first is a change and
-    /// prints. The first report of each variable is its startup value, a silent
-    /// baseline like a property's, when it arrives within `settle` of the
-    /// speaker's last [`arm_diagnostics`](Self::arm_diagnostics).
-    pub fn observe_diagnostic(
-        &mut self,
-        speaker: &SpeakerId,
-        raw: &RawVariable,
-        at: Instant,
-    ) -> bool {
+    /// prints. The first report of each variable is a silent baseline whenever
+    /// it arrives, unless `initial`: a subscription's first NOTIFY carries
+    /// every variable of its service, and a speaker that started out polling
+    /// sends it long after any settle window, when printing it would flood
+    /// the output with dozens of values that did not change.
+    pub fn observe_diagnostic(&mut self, speaker: &SpeakerId, raw: &RawVariable) -> bool {
         self.seen = true;
         let first = self.diag_seen.insert((speaker.clone(), diag_name(raw)));
-        if !first || self.initial {
-            return true;
-        }
-        let in_window = self
-            .diag_armed
-            .get(speaker)
-            .is_some_and(|armed| at.saturating_duration_since(*armed) <= self.settle);
-        !in_window
+        !first || self.initial
     }
 
     pub fn arm(&mut self, speaker: SpeakerId, key: &'static str, now: Instant) {
@@ -416,45 +396,39 @@ mod tests {
     }
 
     #[test]
-    fn a_diagnostics_first_value_in_the_window_is_a_baseline_and_later_ones_print() {
-        let start = Instant::now();
+    fn a_diagnostics_first_value_is_a_baseline_and_later_ones_print() {
         let mut t = Tracker::new(Duration::from_secs(3), false, true);
-        t.arm_diagnostics(id("A"), start);
-        assert!(!t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
-        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "1"), start));
+        assert!(!t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0")));
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "1")));
         // Another speaker's variable of the same name is its own baseline.
-        t.arm_diagnostics(id("B"), start);
-        assert!(!t.observe_diagnostic(&id("B"), &rc("SubPolarity", "0"), start));
+        assert!(!t.observe_diagnostic(&id("B"), &rc("SubPolarity", "0")));
         // A channel makes it a different variable.
         let lf = rc("Volume", "100").with_channel("LF");
-        assert!(!t.observe_diagnostic(&id("A"), &lf, start));
-        assert!(t.observe_diagnostic(
-            &id("A"),
-            &rc("Volume", "100"),
-            start + Duration::from_secs(4)
-        ));
+        assert!(!t.observe_diagnostic(&id("A"), &lf));
+        assert!(!t.observe_diagnostic(&id("A"), &rc("Volume", "100")));
+        assert!(t.observe_diagnostic(&id("A"), &rc("Volume", "90")));
         assert!(t.seen_any());
     }
 
+    /// A speaker that started out polling sends its first NOTIFY, with every
+    /// variable of the service, long after startup. Those are first reports,
+    /// not changes: printing them flooded the output with about 80 lines.
     #[test]
-    fn a_diagnostic_first_seen_outside_any_window_prints() {
-        let start = Instant::now();
+    fn a_diagnostics_first_value_is_a_baseline_however_late_it_arrives() {
         let mut t = Tracker::new(Duration::from_secs(3), false, true);
-        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
-        t.arm_diagnostics(id("B"), start);
-        assert!(t.observe_diagnostic(
-            &id("B"),
-            &rc("SubPolarity", "0"),
-            start + Duration::from_secs(4)
-        ));
+        for variable in ["SubPolarity", "Bass", "Treble", "Loudness"] {
+            assert!(
+                !t.observe_diagnostic(&id("A"), &rc(variable, "0")),
+                "{variable}"
+            );
+        }
+        assert!(t.observe_diagnostic(&id("A"), &rc("Bass", "2")));
     }
 
     #[test]
     fn initial_prints_diagnostic_baselines() {
-        let start = Instant::now();
         let mut t = Tracker::new(Duration::from_secs(3), true, true);
-        t.arm_diagnostics(id("A"), start);
-        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0")));
     }
 
     #[test]

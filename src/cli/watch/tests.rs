@@ -481,9 +481,12 @@ fn values_hidden_by_the_filter_still_count_as_previous() {
 
 // --- --diagnostics --------------------------------------------------------
 
+/// `--diagnostics --initial`: each variable's first report is a silent
+/// baseline otherwise, and these tests feed one report per variable.
 fn diag_args() -> WatchArgs {
     WatchArgs {
         diagnostics: true,
+        initial: true,
         ..Default::default()
     }
 }
@@ -575,8 +578,7 @@ fn diagnostics_are_added_to_a_property_selection() {
     let system = grouped();
     let args = WatchArgs {
         properties: vec![WatchKey::Volume],
-        diagnostics: true,
-        ..Default::default()
+        ..diag_args()
     };
     let mut w = watcher(&system, &GlobalFlags::default(), &args);
     let lines = push_all(
@@ -655,45 +657,44 @@ fn group_filter_narrows_diagnostics() {
     assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
 }
 
+/// A speaker that started out polling sends its first NOTIFY long after
+/// startup, carrying every variable of the service. Those first reports are a
+/// baseline whenever they arrive; only `--initial` prints them.
 #[test]
-fn diagnostic_startup_values_are_a_baseline_unless_initial() {
+fn diagnostic_first_reports_are_a_baseline_whenever_they_arrive_unless_initial() {
     let system = grouped();
-    let start = Instant::now();
-    let settle = Duration::from_secs(60);
-    let mut w = Watcher::new(
-        &system,
-        &Config::default(),
-        &GlobalFlags::default(),
-        &diag_args(),
-        settle,
-        false,
-    )
-    .expect("watcher starts");
+    let late = Instant::now() + Duration::from_secs(120);
+    let args = WatchArgs {
+        diagnostics: true,
+        ..Default::default()
+    };
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
     let lines = push_all(
         &mut w,
         vec![
-            raw_event_at(OFFICE, rendering("SubPolarity", "0"), start),
-            raw_event_at(OFFICE, rendering("SubPolarity", "1"), start),
+            raw_event_at(OFFICE, rendering("SubPolarity", "0"), late),
+            raw_event_at(OFFICE, rendering("Bass", "0"), late),
+            raw_event_at(OFFICE, rendering("SubPolarity", "1"), late),
         ],
     );
     assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 1"]);
 
-    let args = WatchArgs {
-        initial: true,
-        ..diag_args()
-    };
-    let mut w = Watcher::new(
-        &system,
-        &Config::default(),
-        &GlobalFlags::default(),
-        &args,
-        settle,
-        false,
-    )
-    .expect("watcher starts");
+    // Typed properties keep their settle window: with none, a first value is
+    // a change.
+    system
+        .state_manager()
+        .set_property(&id(OFFICE), Volume::new(30));
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
+    system
+        .state_manager()
+        .set_property(&id(OFFICE), Volume::new(25));
+    assert_eq!(drain(&mut w, &changes), ["Office volume 25"]);
+
+    let mut w = watcher(&system, &GlobalFlags::default(), &diag_args());
     let lines = push_all(
         &mut w,
-        vec![raw_event_at(OFFICE, rendering("SubPolarity", "0"), start)],
+        vec![raw_event_at(OFFICE, rendering("SubPolarity", "0"), late)],
     );
     assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
 }
