@@ -714,9 +714,16 @@ Turn speech enhancement on or off, for clearer dialogue.
 sonos speech <on|off> --speaker NAME
 ```
 
+Newer soundbars (Arc Ultra) have levels 1 to 4 (low to max); older ones have only
+on. `on` reads the speaker first and leaves a soundbar that is already on at its
+level, so it never lowers one set to 3 in the Sonos app. From off it sets level 1.
+`off` always switches it off.
+
 ```bash
 $ sonos speech on --speaker Basement
 Speech enhancement on (Basement)
+$ sonos speech on --speaker Den
+Speech enhancement already on (level 3) (Den)
 ```
 
 ---

@@ -504,16 +504,42 @@ fn cmd_speech(
     state: OnOff,
 ) -> Result<CommandOutput, CliError> {
     let spk = require_speaker_only(system, config, global, "speech")?;
-    let enabled = matches!(state, OnOff::On);
-    // The SDK takes the DialogLevel (0-4). Level 1 is "on" for every
-    // soundbar: older ones report only 0 and 1, and newer ones treat 1 as low.
-    spk.speech_enhancement
-        .set(SpeechEnhancement(u8::from(enabled)))?;
-    Ok(CommandOutput::live(format!(
-        "Speech enhancement {} ({})",
-        on_off(enabled),
-        spk.name
-    )))
+    let current = match state {
+        // Reading first keeps a soundbar already at a higher level there.
+        OnOff::On => Some(spk.speech_enhancement.fetch()?),
+        OnOff::Off => None,
+    };
+    let (write, message) = speech_plan(&state, current);
+    if let Some(level) = write {
+        spk.speech_enhancement.set(level)?;
+    }
+    Ok(CommandOutput::live(format!("{message} ({})", spk.name)))
+}
+
+/// What `sonos speech` writes, and what it says, given the level the speaker
+/// reported (read only for `on`).
+///
+/// The SDK takes the DialogLevel, 0 to 4. Older soundbars use only 0 and 1;
+/// newer ones (Arc Ultra) use 1 to 4 for low to max. So `on` writes level 1
+/// only when the speaker is off: writing it to a soundbar at 3 would lower it.
+fn speech_plan(
+    state: &OnOff,
+    current: Option<SpeechEnhancement>,
+) -> (Option<SpeechEnhancement>, String) {
+    match (state, current) {
+        (OnOff::On, Some(level)) if level.is_on() => (
+            None,
+            format!("Speech enhancement already on (level {})", level.0),
+        ),
+        (OnOff::On, _) => (
+            Some(SpeechEnhancement(1)),
+            "Speech enhancement on".to_string(),
+        ),
+        (OnOff::Off, _) => (
+            Some(SpeechEnhancement(0)),
+            "Speech enhancement off".to_string(),
+        ),
+    }
 }
 
 fn cmd_sleep(
@@ -678,6 +704,38 @@ mod tests {
             true,
         );
         assert!(matches!(result, Err(CliError::Validation(ref m)) if m.contains("--tv")));
+    }
+
+    fn written(plan: &(Option<SpeechEnhancement>, String)) -> Option<u8> {
+        plan.0.map(|level| level.0)
+    }
+
+    #[test]
+    fn speech_on_leaves_a_soundbar_already_on_at_its_level() {
+        for level in 1..=4 {
+            let plan = speech_plan(&OnOff::On, Some(SpeechEnhancement(level)));
+            assert_eq!(written(&plan), None, "level {level}");
+            assert_eq!(
+                plan.1,
+                format!("Speech enhancement already on (level {level})")
+            );
+        }
+    }
+
+    #[test]
+    fn speech_on_from_off_writes_level_one() {
+        let plan = speech_plan(&OnOff::On, Some(SpeechEnhancement(0)));
+        assert_eq!(written(&plan), Some(1));
+        assert_eq!(plan.1, "Speech enhancement on");
+    }
+
+    #[test]
+    fn speech_off_writes_zero_whatever_the_level() {
+        for current in [None, Some(SpeechEnhancement(3))] {
+            let plan = speech_plan(&OnOff::Off, current);
+            assert_eq!(written(&plan), Some(0));
+            assert_eq!(plan.1, "Speech enhancement off");
+        }
     }
 
     #[test]
