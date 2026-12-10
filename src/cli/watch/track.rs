@@ -19,17 +19,34 @@ pub enum Level {
     Coordinator,
     /// A group property, e.g. group volume. Reported under the coordinator.
     Group,
+    /// The household's, e.g. the alarm list: every speaker reports the same
+    /// value. Watched once, through `SonosSystem`, and reported once, under
+    /// no speaker.
+    System,
+}
+
+/// The id the tracker files household values under, so the same value
+/// reported through two speakers prints once. No speaker has an empty id.
+pub fn household() -> SpeakerId {
+    SpeakerId::new("")
 }
 
 impl Level {
     pub fn of_key(key: WatchKey) -> Level {
         use WatchKey::*;
         match key {
-            PlaybackState | Position | CurrentTrack | PlayMode | CrossfadeMode | SleepTimer => {
-                Level::Coordinator
-            }
-            GroupVolume | GroupMute | GroupVolumeChangeable => Level::Group,
-            _ => Level::Speaker,
+            PlaybackState | Position | CurrentTrack | NextTrack | MediaSource | QueuePosition
+            | Queue | PlayMode | ValidPlayModes | CrossfadeMode | SleepTimer | TransportActions
+            | TransportStatus | AlarmRunning | SnoozeRunning => Level::Coordinator,
+            GroupName | GroupVolume | GroupMute | GroupVolumeChangeable => Level::Group,
+            Alarms | Favorites | Playlists | SoftwareUpdate => Level::System,
+            Volume | Mute | Bass | Treble | Loudness | Balance | OutputFixed | Trueplay
+            | TrueplayAvailable | SubEnabled | SubLevel | SurroundEnabled | SurroundLevel
+            | MusicSurroundLevel | SurroundMode | NightMode | SpeechEnhancement
+            | SpeechEnhanceEnabled | AudioDelay | HeightChannelLevel | OpticalConnected
+            | IrRepeater | LedFeedback | LineInConnected | LineInLevel | StatusLight
+            | ButtonLock | MicEnabled | Battery | RoomName | SoftwareVersion | BondedSet
+            | GroupMembership => Level::Speaker,
         }
     }
 
@@ -38,12 +55,26 @@ impl Level {
             PropertyChange::PlaybackState(_)
             | PropertyChange::Position(_)
             | PropertyChange::CurrentTrack(_)
+            | PropertyChange::NextTrack(_)
+            | PropertyChange::MediaSource(_)
+            | PropertyChange::QueuePosition(_)
+            | PropertyChange::Queue(_)
             | PropertyChange::PlayMode(_)
+            | PropertyChange::ValidPlayModes(_)
             | PropertyChange::CrossfadeMode(_)
-            | PropertyChange::SleepTimer(_) => Level::Coordinator,
-            PropertyChange::GroupVolume(_)
+            | PropertyChange::SleepTimer(_)
+            | PropertyChange::TransportActions(_)
+            | PropertyChange::TransportStatus(_)
+            | PropertyChange::AlarmRunning(_)
+            | PropertyChange::SnoozeRunning(_) => Level::Coordinator,
+            PropertyChange::GroupName(_)
+            | PropertyChange::GroupVolume(_)
             | PropertyChange::GroupMute(_)
             | PropertyChange::GroupVolumeChangeable(_) => Level::Group,
+            PropertyChange::Alarms(_)
+            | PropertyChange::Favorites(_)
+            | PropertyChange::Playlists(_)
+            | PropertyChange::SoftwareUpdate(_) => Level::System,
             _ => Level::Speaker,
         }
     }
@@ -223,10 +254,10 @@ fn same_value(a: &PropertyChange, b: &PropertyChange) -> bool {
 pub enum Filter {
     All,
     /// A speaker's own properties, plus playback and group properties of the
-    /// group it is in right now.
+    /// group it is in right now, and the household's.
     Speaker(SpeakerId),
     /// Everything in the group this speaker coordinates: its playback and
-    /// group properties, and its members' own properties.
+    /// group properties, its members' own properties, and the household's.
     Group(SpeakerId),
 }
 
@@ -240,10 +271,12 @@ impl Filter {
         coordinator_of: impl Fn(&SpeakerId) -> Option<SpeakerId>,
     ) -> bool {
         match self {
+            // Every speaker shares the household's values, the target too.
+            _ if level == Level::System => true,
             Filter::All => true,
             Filter::Speaker(target) => match level {
                 Level::Speaker => speaker == target,
-                Level::Coordinator | Level::Group => {
+                Level::Coordinator | Level::Group | Level::System => {
                     coordinator_of(target).as_ref() == Some(speaker)
                 }
             },
@@ -253,7 +286,7 @@ impl Filter {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use sonos_sdk::{SonosProperty, Volume};
 
@@ -493,5 +526,108 @@ mod tests {
         );
         assert_eq!(Level::of_key(WatchKey::GroupVolume), Level::Group);
         assert_eq!(Level::of_key(WatchKey::GroupMembership), Level::Speaker);
+    }
+
+    /// Every key's level, as `Level::of_key` gives it, matches the level of
+    /// the change the SDK sends for it, so a key is watched where its changes
+    /// are printed from.
+    #[test]
+    fn every_keys_level_matches_its_changes_level() {
+        use clap::ValueEnum;
+        let changes = sample_changes();
+        // `Position` and `GroupMembership` are not exported, so no sample
+        // can be built here; `levels_agree_for_keys_and_changes` covers them.
+        let skipped = [WatchKey::Position, WatchKey::GroupMembership];
+        for key in WatchKey::value_variants() {
+            if skipped.contains(key) {
+                continue;
+            }
+            let change = changes
+                .iter()
+                .find(|c| c.key() == key.key())
+                .unwrap_or_else(|| panic!("no sample change for {key:?}"));
+            assert_eq!(Level::of_key(*key), Level::of_change(change), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn household_values_pass_every_filter() {
+        let coordinator_of = |s: &SpeakerId| match s.as_str() {
+            "K" | "L" => Some(id("L")),
+            _ => None,
+        };
+        for f in [
+            Filter::All,
+            Filter::Speaker(id("K")),
+            Filter::Group(id("L")),
+            Filter::Speaker(id("O")),
+        ] {
+            assert!(
+                f.matches(&household(), Level::System, coordinator_of),
+                "{f:?}"
+            );
+        }
+    }
+
+    /// One change per `WatchKey` but `position` and `group_membership`,
+    /// whose types are not exported, for tests that cover every key.
+    pub(crate) fn sample_changes() -> Vec<PropertyChange> {
+        use sonos_sdk::*;
+        vec![
+            PropertyChange::Volume(Volume::new(20)),
+            PropertyChange::Mute(Mute::new(true)),
+            PropertyChange::Bass(Bass::new(1)),
+            PropertyChange::Treble(Treble::new(-1)),
+            PropertyChange::Loudness(Loudness::new(true)),
+            PropertyChange::Balance(Balance::new(100, 80)),
+            PropertyChange::OutputFixed(OutputFixed::new(false)),
+            PropertyChange::Trueplay(Trueplay::new(true)),
+            PropertyChange::TrueplayAvailable(TrueplayAvailable::new(true)),
+            PropertyChange::SubEnabled(SubEnabled::new(true)),
+            PropertyChange::SubLevel(SubLevel::new(2)),
+            PropertyChange::SurroundEnabled(SurroundEnabled::new(true)),
+            PropertyChange::SurroundLevel(SurroundLevel::new(0)),
+            PropertyChange::MusicSurroundLevel(MusicSurroundLevel::new(1)),
+            PropertyChange::SurroundMode(SurroundMode::Full),
+            PropertyChange::NightMode(NightMode::new(false)),
+            PropertyChange::SpeechEnhancement(SpeechEnhancement::new(3)),
+            PropertyChange::SpeechEnhanceEnabled(SpeechEnhanceEnabled::new(true)),
+            PropertyChange::AudioDelay(AudioDelay::new(2)),
+            PropertyChange::HeightChannelLevel(HeightChannelLevel::new(-2)),
+            PropertyChange::OpticalConnected(OpticalConnected::new(true)),
+            PropertyChange::IrRepeater(IrRepeater::On),
+            PropertyChange::LedFeedback(LedFeedback::new(true)),
+            PropertyChange::LineInConnected(LineInConnected::new(false)),
+            PropertyChange::LineInLevel(LineInLevel::new(4, 4)),
+            PropertyChange::StatusLight(StatusLight::new(true)),
+            PropertyChange::ButtonLock(ButtonLock::new(false)),
+            PropertyChange::MicEnabled(MicEnabled::new(true)),
+            PropertyChange::Battery(Battery::new(85, ChargingState::Charging, Some(35))),
+            PropertyChange::RoomName(RoomName::new("Kitchen")),
+            PropertyChange::SoftwareVersion(SoftwareVersion::new("85.0-64200")),
+            PropertyChange::BondedSet(BondedSet::standalone()),
+            PropertyChange::PlaybackState(PlaybackState::Playing),
+            PropertyChange::CurrentTrack(CurrentTrack::new().with_title("Reckoner")),
+            PropertyChange::NextTrack(NextTrack::new().with_title("House of Cards")),
+            PropertyChange::MediaSource(MediaSource::new("x-rincon-queue:RINCON_A#0")),
+            PropertyChange::QueuePosition(QueuePosition::new(3, 12)),
+            PropertyChange::Queue(Queue::new(vec![QueueItem::new(1)], 4)),
+            PropertyChange::PlayMode(PlayMode::Normal),
+            PropertyChange::ValidPlayModes(ValidPlayModes::from_upnp("SHUFFLE,REPEAT")),
+            PropertyChange::CrossfadeMode(CrossfadeMode::new(false)),
+            PropertyChange::SleepTimer(SleepTimer::off()),
+            PropertyChange::TransportActions(TransportActions::from_upnp("Play, Stop")),
+            PropertyChange::TransportStatus(TransportStatus::Ok),
+            PropertyChange::AlarmRunning(AlarmRunning::new(false)),
+            PropertyChange::SnoozeRunning(SnoozeRunning::new(false)),
+            PropertyChange::GroupName(GroupName::new("Living Room + 1")),
+            PropertyChange::GroupVolume(GroupVolume::new(30)),
+            PropertyChange::GroupMute(GroupMute::new(false)),
+            PropertyChange::GroupVolumeChangeable(GroupVolumeChangeable::new(true)),
+            PropertyChange::Alarms(Alarms::new(vec![])),
+            PropertyChange::Favorites(Favorites::new(vec![])),
+            PropertyChange::Playlists(Playlists::new(vec![])),
+            PropertyChange::SoftwareUpdate(SoftwareUpdate::none()),
+        ]
     }
 }
