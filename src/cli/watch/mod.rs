@@ -159,7 +159,7 @@ impl<'a> Watcher<'a> {
 
         // --group wins over --speaker, as everywhere else.
         let filter = if let Some(name) = &global.group {
-            Filter::Group(find_group(system, config.resolve_alias(name))?.coordinator_id)
+            Filter::Group(find_group(system, config.resolve_alias(name))?.coordinator_id())
         } else if let Some(name) = &global.speaker {
             Filter::Speaker(find_speaker(system, config.resolve_alias(name))?.id)
         } else {
@@ -210,7 +210,7 @@ impl<'a> Watcher<'a> {
 
     fn sync(&mut self, now: Instant) {
         for group in self.system.groups() {
-            if let Some(name) = self.names.get(&group.coordinator_id) {
+            if let Some(name) = self.names.get(&group.coordinator_id()) {
                 self.group_names.insert(group.id.clone(), name.clone());
             }
         }

@@ -505,7 +505,10 @@ fn cmd_speech(
 ) -> Result<CommandOutput, CliError> {
     let spk = require_speaker_only(system, config, global, "speech")?;
     let enabled = matches!(state, OnOff::On);
-    spk.speech_enhancement.set(SpeechEnhancement(enabled))?;
+    // The SDK takes the DialogLevel (0-4). Level 1 is "on" for every
+    // soundbar: older ones report only 0 and 1, and newer ones treat 1 as low.
+    spk.speech_enhancement
+        .set(SpeechEnhancement(u8::from(enabled)))?;
     Ok(CommandOutput::live(format!(
         "Speech enhancement {} ({})",
         on_off(enabled),
@@ -546,8 +549,10 @@ fn cmd_queue(
     let spk = resolve_speaker(system, config, global)?;
     match action {
         None => {
-            let info = spk.get_media_info()?;
-            if info.nr_tracks == 0 {
+            // Owned by the group coordinator, so a member reports its
+            // group's queue.
+            let total = spk.queue_position.fetch()?.total;
+            if total == 0 {
                 return Ok(CommandOutput::live(format!(
                     "queue is empty ({})",
                     spk.name
@@ -555,7 +560,7 @@ fn cmd_queue(
             }
             Ok(CommandOutput::live(format!(
                 "{} — {} tracks",
-                spk.name, info.nr_tracks
+                spk.name, total
             )))
         }
         Some(QueueAction::Add { uri }) => {

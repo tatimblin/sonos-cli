@@ -158,7 +158,7 @@ fn text(change: &PropertyChange) -> Option<String> {
         PropertyChange::MusicSurroundLevel(v) => signed(v.0),
         PropertyChange::SurroundMode(m) => surround_mode(m).to_string(),
         PropertyChange::NightMode(v) => on_off(v.0),
-        PropertyChange::SpeechEnhancement(v) => on_off(v.0),
+        PropertyChange::SpeechEnhancement(v) => on_off(v.is_on()),
         PropertyChange::AudioDelay(v) => v.0.to_string(),
         PropertyChange::PlaybackState(s) => playback(s).to_string(),
         PropertyChange::Position(p) => position(p.position_ms, p.duration_ms),
@@ -277,7 +277,7 @@ fn json_value(change: &PropertyChange) -> Option<Value> {
         PropertyChange::MusicSurroundLevel(v) => json!(v.0),
         PropertyChange::SurroundMode(m) => json!(surround_mode(m)),
         PropertyChange::NightMode(v) => json!(v.0),
-        PropertyChange::SpeechEnhancement(v) => json!(v.0),
+        PropertyChange::SpeechEnhancement(v) => json!(v.is_on()),
         PropertyChange::AudioDelay(v) => json!(v.0),
         PropertyChange::PlaybackState(s) => json!(playback(s)),
         PropertyChange::Position(p) => {
@@ -543,5 +543,16 @@ mod tests {
         // `sonos mode shuffle-no-repeat` and the watch line use the same word.
         let new = PropertyChange::PlayMode(PlayMode::ShuffleNoRepeat);
         assert!(body(&line("play_mode", &new, None, group(0))).ends_with("shuffle-no-repeat"));
+    }
+
+    #[test]
+    fn speech_enhancement_at_any_level_reads_as_on() {
+        // The SDK reports DialogLevel 0-4; newer soundbars use 1-4 for low
+        // to max. The watch keeps its on/off text and JSON bool.
+        for (level, text, flag) in [(0, "off", false), (1, "on", true), (4, "on", true)] {
+            let change = PropertyChange::SpeechEnhancement(sonos_sdk::SpeechEnhancement(level));
+            assert_eq!(super::text(&change).as_deref(), Some(text));
+            assert_eq!(json_value(&change), Some(json!(flag)));
+        }
     }
 }

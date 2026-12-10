@@ -714,7 +714,7 @@ mod tests {
                 &entries,
                 entries.iter().position(|e| e == &left_surround()).unwrap()
             )
-            .map(|g| g.coordinator_id),
+            .map(|g| g.coordinator_id()),
             Some(SpeakerId::new("RINCON_PLAYBAR"))
         );
     }

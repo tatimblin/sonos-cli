@@ -6,7 +6,9 @@ use crate::errors::CliError;
 
 /// What a speaker-or-group command (`volume`, `mute`) acts on.
 pub enum Target {
-    Speaker(Speaker),
+    /// Boxed: a `Speaker` carries a handle per property and is several times
+    /// the size of a `Group`.
+    Speaker(Box<Speaker>),
     Group(Group),
 }
 
@@ -31,7 +33,7 @@ pub fn resolve_target(
     global: &GlobalFlags,
 ) -> Result<Target, CliError> {
     if global.speaker.is_some() && global.group.is_none() {
-        resolve_speaker(system, config, global).map(Target::Speaker)
+        resolve_speaker(system, config, global).map(|s| Target::Speaker(Box::new(s)))
     } else {
         resolve_group(system, config, global).map(Target::Group)
     }
@@ -502,7 +504,7 @@ mod tests {
             &no_flags(),
         )
         .unwrap();
-        assert!(matches!(target, Target::Group(ref g) if g.member_ids.len() == 3));
+        assert!(matches!(target, Target::Group(ref g) if g.member_count() == 3));
         assert_eq!(target.display_name(), "Bedroom");
     }
 
@@ -568,7 +570,7 @@ mod tests {
             &no_flags(),
         )
         .expect("a group must resolve");
-        assert_eq!(grp.member_ids.len(), 3, "expected the three-member group");
+        assert_eq!(grp.member_count(), 3, "expected the three-member group");
         assert_eq!(
             grp.coordinator().map(|c| c.name),
             Some("Bedroom".to_string())
