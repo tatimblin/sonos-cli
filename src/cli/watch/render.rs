@@ -310,8 +310,9 @@ fn json_value(change: &PropertyChange) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::track;
     use chrono::TimeZone;
-    use sonos_sdk::{Bass, CurrentTrack, GroupVolume, Mute, Volume};
+    use sonos_sdk::{Bass, GroupVolume, Mute, Volume};
 
     fn time() -> DateTime<Utc> {
         Utc.with_ymd_and_hms(2026, 12, 9, 22, 3, 22).unwrap() + chrono::Duration::milliseconds(481)
@@ -414,11 +415,10 @@ mod tests {
 
     #[test]
     fn current_track_uses_the_shared_track_text() {
-        let new = PropertyChange::CurrentTrack(CurrentTrack {
-            title: Some("Reckoner".into()),
-            artist: Some("Radiohead".into()),
-            ..Default::default()
-        });
+        let new = PropertyChange::CurrentTrack(track(|t| {
+            t.title = Some("Reckoner".into());
+            t.artist = Some("Radiohead".into());
+        }));
         assert!(
             body(&line("current_track", &new, None, group(1))).ends_with("Radiohead - Reckoner")
         );
@@ -504,12 +504,11 @@ mod tests {
 
     #[test]
     fn json_track_is_an_object() {
-        let new = PropertyChange::CurrentTrack(CurrentTrack {
-            title: Some("Reckoner".into()),
-            artist: Some("Radiohead".into()),
-            album: Some("In Rainbows".into()),
-            ..Default::default()
-        });
+        let new = PropertyChange::CurrentTrack(track(|t| {
+            t.title = Some("Reckoner".into());
+            t.artist = Some("Radiohead".into());
+            t.album = Some("In Rainbows".into());
+        }));
         let v = parsed(&line("current_track", &new, None, group(0)));
         assert_eq!(v["value"]["title"], "Reckoner");
         assert_eq!(v["value"]["album"], "In Rainbows");

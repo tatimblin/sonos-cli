@@ -20,64 +20,41 @@ pub fn track_summary(track: &Option<CurrentTrack>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::track;
 
     #[test]
     fn test_track_summary_both_fields() {
-        let track = Some(CurrentTrack {
-            title: Some("Song".into()),
-            artist: Some("Artist".into()),
-            album: None,
-            album_art_uri: None,
-            uri: None,
-        });
+        let track = Some(track(|t| {
+            t.title = Some("Song".into());
+            t.artist = Some("Artist".into());
+        }));
         assert_eq!(track_summary(&track), Some("Song \u{2014} Artist".into()));
     }
 
     #[test]
     fn test_track_summary_title_only() {
-        let track = Some(CurrentTrack {
-            title: Some("Song".into()),
-            artist: None,
-            album: None,
-            album_art_uri: None,
-            uri: Some("x-sonos-spotify:abc".into()),
-        });
+        let track = Some(track(|t| {
+            t.title = Some("Song".into());
+            t.uri = Some("x-sonos-spotify:abc".into());
+        }));
         assert_eq!(track_summary(&track), Some("Song".into()));
     }
 
     #[test]
     fn test_track_summary_uri_only_returns_none() {
-        let track = Some(CurrentTrack {
-            title: None,
-            artist: None,
-            album: None,
-            album_art_uri: None,
-            uri: Some("x-sonos-vli:abc".into()),
-        });
+        let track = Some(track(|t| t.uri = Some("x-sonos-vli:abc".into())));
         assert_eq!(track_summary(&track), None);
     }
 
     #[test]
     fn test_track_summary_rincon_uri_returns_none() {
-        let track = Some(CurrentTrack {
-            title: None,
-            artist: None,
-            album: None,
-            album_art_uri: None,
-            uri: Some("x-rincon:RINCON_123".into()),
-        });
+        let track = Some(track(|t| t.uri = Some("x-rincon:RINCON_123".into())));
         assert_eq!(track_summary(&track), None);
     }
 
     #[test]
     fn test_track_summary_empty() {
-        let track = Some(CurrentTrack {
-            title: None,
-            artist: None,
-            album: None,
-            album_art_uri: None,
-            uri: None,
-        });
+        let track = Some(CurrentTrack::new());
         assert_eq!(track_summary(&track), None);
     }
 

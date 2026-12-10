@@ -83,12 +83,11 @@ mod tests {
         title: Option<&str>,
         uri: Option<&str>,
     ) -> sonos_sdk::CurrentTrack {
-        sonos_sdk::CurrentTrack {
-            artist: artist.map(Into::into),
-            title: title.map(Into::into),
-            uri: uri.map(Into::into),
-            ..Default::default()
-        }
+        crate::test_support::track(|t| {
+            t.artist = artist.map(Into::into);
+            t.title = title.map(Into::into);
+            t.uri = uri.map(Into::into);
+        })
     }
 
     #[test]
