@@ -1060,7 +1060,7 @@ $ sonos watch --json
 ```
 
 Values are numbers, booleans, lowercase snake_case strings, or objects for
-`current_track`, `position`, `sleep_timer` and `group_membership`. Lines are written
+`current_track`, `position`, `sleep_timer`, `group_membership` and `diagnostic`. Lines are written
 as they happen, so `sonos watch --json | jq .` and log shippers (Vector, Fluent Bit,
 Promtail) read them live. Each change is held until the speakers go quiet for a
 quarter second (a second at most), so a speaker joining a group is judged by the
@@ -1081,7 +1081,8 @@ $ sonos watch --diagnostics --initial -s Basement
 
 - The text line names the service and the variable, with the channel in brackets
   for RenderingControl levels (`Volume[LF]`). A value longer than 80 characters is
-  cut and ends in `…`; line breaks become spaces, and an empty value shows as `""`.
+  cut and ends in `…`; line breaks, tabs and other control characters become
+  spaces, and an empty value shows as `""`.
 - `--json` writes `"type":"diagnostic"` with the whole value, however long
   (`ZoneGroupState` is about 6 KB):
   `{"v":1,...,"type":"diagnostic","speaker":{...},"value":{"service":"RenderingControl","variable":"SubPolarity","channel":null,"value":"0"},"previous":null}`.

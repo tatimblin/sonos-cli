@@ -198,14 +198,19 @@ fn text(change: &PropertyChange) -> Option<String> {
     })
 }
 
-/// A raw value on one line: line breaks and tabs become spaces, an empty
-/// value shows as `""`, and anything past [`DIAG_VALUE_WIDTH`] characters is
-/// cut, ending in `…`.
+/// A raw value on one line: control characters (line breaks, tabs, escapes)
+/// become spaces, an empty value shows as `""`, and anything past
+/// [`DIAG_VALUE_WIDTH`] characters is cut, ending in `…`. Values come from the
+/// speaker, track metadata included, so an escape sequence in one must not
+/// reach the terminal.
 fn diag_value(value: &str) -> String {
     if value.is_empty() {
         return "\"\"".to_string();
     }
-    let flat = value.replace(['\r', '\n', '\t'], " ");
+    let flat: String = value
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     if flat.chars().count() <= DIAG_VALUE_WIDTH {
         return flat;
     }
@@ -641,6 +646,13 @@ mod tests {
         let fits = "y".repeat(DIAG_VALUE_WIDTH);
         assert_eq!(diag_value(&fits), fits);
         assert_eq!(diag_value("a\tb"), "a b");
+        // No control character reaches the terminal, and none splits the line.
+        assert_eq!(diag_value("a\x1b[2Jb\x0bc\x0cd\u{85}e"), "a [2Jb c d e");
+        // Cutting counts characters, so multibyte text is never split.
+        let wide = "é".repeat(DIAG_VALUE_WIDTH + 5);
+        let cut = diag_value(&wide);
+        assert_eq!(cut.chars().count(), DIAG_VALUE_WIDTH);
+        assert!(cut.ends_with("é…"), "{cut}");
     }
 
     #[test]
