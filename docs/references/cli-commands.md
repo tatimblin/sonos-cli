@@ -1211,6 +1211,9 @@ $ sonos watch --diagnostics --initial -s Basement
   prints a `ZoneGroupState` line per speaker.
 - `--speaker` shows the speaker's own variables and its group's AVTransport and
   GroupRenderingControl variables; `--group` shows the group's and its members'.
+  Both keep the AlarmClock and ContentDirectory variables, which are the
+  household's, like the `alarms`, `favorites` and `playlists` they carry. They are
+  labelled with the speaker they are read through.
 - `-p diagnostic` is not accepted: `-p` names typed properties, and
   `--diagnostics` is the switch.
 

@@ -105,6 +105,8 @@ pub fn human(line: &Line, style: &Style) -> Option<String> {
         Some(g) => g.name.clone(),
         None => line.speaker.name.clone(),
     };
+    // Names, titles and status strings all come from the speakers.
+    let (name, value) = (one_line(&name), one_line(&value));
     let key = match line.value {
         PropertyChange::Diagnostic(_) => DIAG_LABEL,
         _ => line.key,
@@ -267,6 +269,15 @@ fn text(change: &PropertyChange) -> Option<String> {
     })
 }
 
+/// `text` with each control character (line break, tab, escape) made a
+/// space, so a value from a speaker can neither split a line nor send the
+/// terminal an escape sequence.
+fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect()
+}
+
 /// A raw value on one line: control characters (line breaks, tabs, escapes)
 /// become spaces, an empty value shows as `""`, and anything past
 /// [`DIAG_VALUE_WIDTH`] characters is cut, ending in `…`. Values come from the
@@ -276,10 +287,7 @@ fn diag_value(value: &str) -> String {
     if value.is_empty() {
         return "\"\"".to_string();
     }
-    let flat: String = value
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
+    let flat = one_line(value);
     if flat.chars().count() <= DIAG_VALUE_WIDTH {
         return flat;
     }
@@ -1445,6 +1453,28 @@ mod tests {
             text_of(&PropertyChange::Playlists(Playlists::default())),
             "no playlists"
         );
+    }
+
+    /// Titles, names and statuses come from the speakers, so none may carry
+    /// an escape sequence or a line break into the terminal.
+    #[test]
+    fn speaker_text_reaches_the_terminal_on_one_line_without_escapes() {
+        use sonos_sdk::{GroupName, MediaSource, RoomName, TransportStatus};
+        let hostile = "a\x1b]0;owned\x07b\nc\rd\u{9b}2Je";
+        for change in [
+            PropertyChange::MediaSource(
+                MediaSource::new("x-rincon-mp3radio:1").with_title(hostile),
+            ),
+            PropertyChange::RoomName(RoomName::new(hostile)),
+            PropertyChange::GroupName(GroupName::new(hostile)),
+            PropertyChange::TransportStatus(TransportStatus::from_upnp(hostile)),
+        ] {
+            let mut l = line(change.key(), &change, None, None);
+            l.speaker.name = hostile.to_string();
+            let text = human(&l, &style()).expect("renders");
+            assert!(!text.chars().any(char::is_control), "{text:?}");
+            assert!(text.contains("a ]0;owned b c d 2Je"), "{text:?}");
+        }
     }
 
     fn household_line<'a>(value: &'a PropertyChange, behind: Option<Vec<Who>>) -> Line<'a> {
