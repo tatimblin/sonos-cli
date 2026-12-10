@@ -14,7 +14,8 @@ use std::time::{Duration, Instant, SystemTime};
 
 use chrono::{DateTime, Utc};
 use sonos_sdk::{
-    ChangeEvent, CurrentTrack, GroupId, PlaybackSource, PropertyChange, SonosSystem, SpeakerId,
+    ChangeEvent, CurrentTrack, DiagnosticsHandle, GroupId, PlaybackSource, PropertyChange,
+    RawVariable, SonosSystem, SpeakerId,
 };
 
 use clap::ValueEnum;
@@ -25,7 +26,7 @@ use crate::errors::CliError;
 
 use render::{GroupRef, Line, Membership, Style, Who};
 use subscribe::WatchSet;
-use track::{Filter, Level, Tracker, Verdict};
+use track::{DiagScope, Filter, Level, Tracker, Verdict};
 
 /// How long after a watch starts its first value counts as the startup
 /// baseline rather than a change.
@@ -47,6 +48,8 @@ pub struct WatchArgs {
     pub json: bool,
     pub initial: bool,
     pub properties: Vec<WatchKey>,
+    /// Also print the raw variables of every NOTIFY the watches receive.
+    pub diagnostics: bool,
 }
 
 /// Run `sonos watch` until interrupted, or until stdout closes.
@@ -116,6 +119,10 @@ pub struct Watcher<'a> {
     /// Properties printed: what the user asked for.
     shown: HashSet<&'static str>,
     watches: WatchSet,
+    /// One diagnostics handle per speaker when `--diagnostics` is on. They
+    /// open no subscription: they report the NOTIFYs `watches` already
+    /// receives, so both are held for the whole run.
+    diagnostics: Option<HashMap<SpeakerId, DiagnosticsHandle>>,
     tracker: Tracker,
     filter: Filter,
     json: bool,
@@ -181,6 +188,7 @@ impl<'a> Watcher<'a> {
         let style = Style {
             // Room for a group's " +N" suffix.
             name_width: names.values().map(|n| n.chars().count()).max().unwrap_or(0) + 3,
+            // Every key is at least as wide as `diag`.
             key_width: shown.iter().map(|k| k.len()).max().unwrap_or(0),
             color,
         };
@@ -191,6 +199,7 @@ impl<'a> Watcher<'a> {
             watched,
             shown,
             watches: WatchSet::default(),
+            diagnostics: args.diagnostics.then(HashMap::new),
             tracker: Tracker::new(settle, args.initial, !args.json),
             filter,
             json: args.json,
@@ -214,7 +223,22 @@ impl<'a> Watcher<'a> {
                 self.group_names.insert(group.id.clone(), name.clone());
             }
         }
+        // Diagnostics first, so the first NOTIFY of each new subscription,
+        // which carries every variable, is read for them.
+        if let Some(held) = &mut self.diagnostics {
+            for speaker in self.system.speakers() {
+                if !held.contains_key(&speaker.id) {
+                    held.insert(speaker.id.clone(), speaker.watch_diagnostics());
+                }
+            }
+        }
         for (id, key) in self.watches.sync(self.system, &self.watched) {
+            // A new watch may open a subscription, whose first NOTIFY reports
+            // every variable of its service: a silent baseline, as for the
+            // property itself.
+            if self.diagnostics.is_some() {
+                self.tracker.arm_diagnostics(id.clone(), now);
+            }
             self.tracker.arm(id, key.key(), now);
         }
     }
@@ -242,6 +266,11 @@ impl<'a> Watcher<'a> {
         let change = &event.change;
         if matches!(change, PropertyChange::GroupMembership(_)) {
             self.dirty = true;
+        }
+        // Raw variables skip the property rules below: they are not in `-p`,
+        // and a member's own NOTIFYs are reported as it sent them.
+        if let PropertyChange::Diagnostic(raw) = change {
+            return self.handle_diagnostic(event, raw, out);
         }
         if !self.shown.contains(change.key()) {
             return Ok(());
@@ -323,6 +352,70 @@ impl<'a> Watcher<'a> {
             },
         };
 
+        let text = if self.json {
+            render::json(&line)
+        } else {
+            render::human(&line, &self.style)
+        };
+        match text {
+            Some(text) => writeln!(out, "{text}"),
+            None => Ok(()),
+        }
+    }
+
+    /// Print a raw variable if diagnostics are on and the filter lets it
+    /// through.
+    ///
+    /// No dedupe here: the SDK reports a variable only when its value differs
+    /// from the last one that speaker sent, so a NOTIFY repeating the same
+    /// values prints nothing.
+    fn handle_diagnostic(
+        &mut self,
+        event: &ChangeEvent,
+        raw: &RawVariable,
+        out: &mut impl Write,
+    ) -> io::Result<()> {
+        if self.diagnostics.is_none() {
+            return Ok(());
+        }
+        if !self
+            .tracker
+            .observe_diagnostic(&event.speaker_id, raw, event.timestamp)
+        {
+            return Ok(());
+        }
+        let state = self.system.state_manager();
+        let scope = DiagScope::of(raw);
+        let coordinator_of =
+            |id: &SpeakerId| state.get_group_for_speaker(id).map(|g| g.coordinator_id);
+        if !scope.passes(&self.filter, &event.speaker_id, coordinator_of) {
+            return Ok(());
+        }
+        // A group's variable from its coordinator is labelled with the group,
+        // like the group's properties.
+        let group = match scope {
+            DiagScope::Group(_) => state
+                .get_group_for_speaker(&event.speaker_id)
+                .filter(|g| g.coordinator_id == event.speaker_id)
+                .map(|g| GroupRef {
+                    id: g.id.as_str().to_string(),
+                    name: self.name(&g.coordinator_id),
+                    others: g.member_ids.len().saturating_sub(1),
+                }),
+            DiagScope::Speaker(_) => None,
+        };
+        let line = Line {
+            time: wall_time(event.timestamp),
+            key: RawVariable::KEY,
+            speaker: Who {
+                id: event.speaker_id.as_str().to_string(),
+                name: self.name(&event.speaker_id),
+            },
+            group,
+            value: &event.change,
+            previous: None,
+            membership: None,
+        };
         let text = if self.json {
             render::json(&line)
         } else {

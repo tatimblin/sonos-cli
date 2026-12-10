@@ -976,7 +976,7 @@ each property's first value is a silent baseline, and only what changes after
 that is shown.
 
 ```
-sonos watch [--json] [--initial] [-p PROPERTY]... [--speaker NAME | --group NAME]
+sonos watch [--json] [--initial] [--diagnostics] [-p PROPERTY]... [--speaker NAME | --group NAME]
 ```
 
 **Flags:**
@@ -986,6 +986,7 @@ sonos watch [--json] [--initial] [-p PROPERTY]... [--speaker NAME | --group NAME
 | `--json` | bool | no | One JSON object per line (NDJSON) instead of text |
 | `--initial` | bool | no | Also print each property's value at startup |
 | `--property KEY`, `-p KEY` | key | no | Only these properties; repeatable |
+| `--diagnostics` | bool | no | Also print the raw UPnP variables the speakers send, typed or not; see [Diagnostics](#diagnostics) |
 | `--speaker NAME` | string | no | The speaker's own properties, plus playback and group properties of its current group |
 | `--group NAME` | string | no | The group's playback and group properties, and its members' own properties |
 
@@ -1059,11 +1060,55 @@ $ sonos watch --json
 ```
 
 Values are numbers, booleans, lowercase snake_case strings, or objects for
-`current_track`, `position`, `sleep_timer` and `group_membership`. Lines are written
+`current_track`, `position`, `sleep_timer`, `group_membership` and `diagnostic`. Lines are written
 as they happen, so `sonos watch --json | jq .` and log shippers (Vector, Fluent Bit,
 Promtail) read them live. Each change is held until the speakers go quiet for a
 quarter second (a second at most), so a speaker joining a group is judged by the
 group it joined rather than by its transport's report from a moment before.
+
+**Diagnostics.** `--diagnostics` adds a line for every evented UPnP variable the
+speakers send, including the ones `watch` has no property for (see the SDK's
+`docs/STATUS.md`, "Diagnostic-only variables"). It is off by default and only adds
+lines: everything `watch` prints without it still prints.
+
+```bash
+$ sonos watch --diagnostics --initial -s Basement
+14:03:22  Basement          diag                     RenderingControl/Volume[LF]  100
+14:03:22  Basement          diag                     RenderingControl/SubPolarity  0
+14:03:22  Basement          diag                     AVTransport/CurrentPlayMode  NORMAL
+14:03:22  Basement          diag                     ZoneGroupTopology/ZoneGroupState  <ZoneGroupState><ZoneGroups><ZoneGroup Coordinator="RINCON_A" ID="RINCON_A:12">…
+```
+
+- The text line names the service and the variable, with the channel in brackets
+  for RenderingControl levels (`Volume[LF]`). A value longer than 80 characters is
+  cut and ends in `…`; line breaks, tabs and other control characters become
+  spaces, and an empty value shows as `""`.
+- `--json` writes `"type":"diagnostic"` with the whole value, however long
+  (`ZoneGroupState` is about 6 KB):
+  `{"v":1,...,"type":"diagnostic","speaker":{...},"value":{"service":"RenderingControl","variable":"SubPolarity","channel":null,"value":"0"},"previous":null}`.
+  `channel` is `null` except on RenderingControl levels; `previous` is always `null`.
+- Startup values follow the same rule as properties: each variable's first value
+  is a silent baseline unless `--initial` is given. After that a variable prints
+  each time its value changes. The SDK reports a variable only when it differs from
+  the last value that speaker sent, so a NOTIFY that repeats unchanged values
+  prints nothing, and `watch` adds no dedupe of its own.
+- Diagnostics open no subscription. They report the NOTIFYs of the services the
+  watched properties subscribe to: RenderingControl, AVTransport,
+  GroupRenderingControl and ZoneGroupTopology with no `-p`; fewer when `-p` narrows
+  the properties (ZoneGroupTopology is always there, since `watch` always follows
+  group membership). DeviceProperties, AlarmClock, ContentDirectory, HTControl,
+  AudioIn and Queue are not watched, and nothing subscribes to GroupManagement, so
+  their variables never appear. Polls carry no variables, so nothing appears while
+  the SDK is polling.
+- A group's AVTransport and GroupRenderingControl variables come from its
+  coordinator and are labelled with the group, like playback properties. Unlike
+  them, a member's own variables are never dropped, and every speaker reports the
+  household's ZoneGroupTopology variables from its own subscription, so a regroup
+  prints a `ZoneGroupState` line per speaker.
+- `--speaker` shows the speaker's own variables and its group's AVTransport and
+  GroupRenderingControl variables; `--group` shows the group's and its members'.
+- `-p diagnostic` is not accepted: `-p` names typed properties, and
+  `--diagnostics` is the switch.
 
 **Stopping:** Ctrl-C ends the run. A closed pipe (`sonos watch | head`) exits 0.
 

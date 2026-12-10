@@ -18,7 +18,7 @@ SDK methods are called directly from CLI command handlers and TUI event handlers
 |---------|-------|
 | CLI parsing | `clap` v4 (derive feature) |
 | TUI | `ratatui` + `crossterm` |
-| Sonos SDK | `sonos-sdk` `0.13` from crates.io (`test-support` feature in dev-dependencies) |
+| Sonos SDK | `sonos-sdk` `0.15` from crates.io (`test-support` feature in dev-dependencies) |
 | Config | `serde` + `toml`, `dirs` |
 | Errors | `thiserror` (`CliError`) on the CLI path; `anyhow` in the TUI and `Config::save` |
 | Logging | `tracing` + `tracing-subscriber` |
@@ -56,7 +56,7 @@ src/
     watch/          ← `sonos watch`: streams changes until Ctrl-C (run from main, not run_command)
       mod.rs        ← Watcher: setup, the event loop, one event → one line
       subscribe.rs  ← WatchSet: one WatchHandle per (speaker, property), re-synced on regroup
-      track.rs      ← startup baseline, previous values, --speaker/--group filter
+      track.rs      ← startup baseline, previous values, --speaker/--group filter, --diagnostics scope
       render.rs     ← text and NDJSON lines (pure)
   tui/
     mod.rs          ← run(): image-protocol detection, App::new, event loop

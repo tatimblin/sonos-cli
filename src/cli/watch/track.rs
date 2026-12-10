@@ -2,10 +2,10 @@
 //!
 //! Pure bookkeeping over `PropertyChange`s; nothing here touches the network.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
-use sonos_sdk::{PlaybackState, PropertyChange, SpeakerId};
+use sonos_sdk::{PlaybackState, PropertyChange, RawVariable, SpeakerId};
 
 use crate::cli::WatchKey;
 
@@ -49,6 +49,58 @@ impl Level {
     }
 }
 
+/// Who a raw variable belongs to, from the service whose NOTIFY carried it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DiagScope {
+    /// The speaker's own subscription, e.g. RenderingControl. This includes
+    /// ZoneGroupTopology: every speaker reports the household's topology from
+    /// its own subscription.
+    Speaker(Level),
+    /// The group's: AVTransport and Queue (`Level::Coordinator`), or
+    /// GroupRenderingControl (`Level::Group`). A group's NOTIFYs are reported
+    /// on its coordinator.
+    Group(Level),
+}
+
+impl DiagScope {
+    pub fn of(raw: &RawVariable) -> DiagScope {
+        match raw.service.name() {
+            "AVTransport" | "Queue" => DiagScope::Group(Level::Coordinator),
+            "GroupRenderingControl" => DiagScope::Group(Level::Group),
+            _ => DiagScope::Speaker(Level::Speaker),
+        }
+    }
+
+    /// Whether `filter` lets a variable `speaker` reported through.
+    ///
+    /// A group's variable is shown for the group the speaker coordinates, and
+    /// also as the speaker's own: a member reports its own transport until the
+    /// topology says it joined, and diagnostics keep it.
+    pub fn passes(
+        self,
+        filter: &Filter,
+        speaker: &SpeakerId,
+        coordinator_of: impl Fn(&SpeakerId) -> Option<SpeakerId>,
+    ) -> bool {
+        match self {
+            DiagScope::Speaker(level) => filter.matches(speaker, level, coordinator_of),
+            DiagScope::Group(level) => {
+                filter.matches(speaker, Level::Speaker, &coordinator_of)
+                    || filter.matches(speaker, level, &coordinator_of)
+            }
+        }
+    }
+}
+
+/// A raw variable's name, e.g. `RenderingControl/Volume[LF]`: the service, the
+/// variable and its channel, if any.
+pub fn diag_name(raw: &RawVariable) -> String {
+    match &raw.channel {
+        Some(channel) => format!("{}/{}[{channel}]", raw.service.name(), raw.variable),
+        None => format!("{}/{}", raw.service.name(), raw.variable),
+    }
+}
+
 /// What to do with one observed change.
 #[derive(Debug)]
 pub enum Verdict {
@@ -75,6 +127,10 @@ pub struct Tracker {
     initial: bool,
     hide_transitioning: bool,
     seen: bool,
+    /// Raw variables each speaker has reported, by [`diag_name`].
+    diag_seen: HashSet<(SpeakerId, String)>,
+    /// When each speaker last gained a subscription its diagnostics cover.
+    diag_armed: HashMap<SpeakerId, Instant>,
 }
 
 impl Tracker {
@@ -89,7 +145,41 @@ impl Tracker {
             initial,
             hide_transitioning,
             seen: false,
+            diag_seen: HashSet::new(),
+            diag_armed: HashMap::new(),
         }
+    }
+
+    /// Start a settle window for `speaker`'s raw variables: its diagnostics
+    /// just began, or it gained a subscription whose first NOTIFY will report
+    /// every variable that service has.
+    pub fn arm_diagnostics(&mut self, speaker: SpeakerId, now: Instant) {
+        self.diag_armed.insert(speaker, now);
+    }
+
+    /// Whether to print a raw variable.
+    ///
+    /// The SDK reports a variable only when its value differs from the last one
+    /// that speaker sent, so every report after the first is a change and
+    /// prints. The first report of each variable is its startup value, a silent
+    /// baseline like a property's, when it arrives within `settle` of the
+    /// speaker's last [`arm_diagnostics`](Self::arm_diagnostics).
+    pub fn observe_diagnostic(
+        &mut self,
+        speaker: &SpeakerId,
+        raw: &RawVariable,
+        at: Instant,
+    ) -> bool {
+        self.seen = true;
+        let first = self.diag_seen.insert((speaker.clone(), diag_name(raw)));
+        if !first || self.initial {
+            return true;
+        }
+        let in_window = self
+            .diag_armed
+            .get(speaker)
+            .is_some_and(|armed| at.saturating_duration_since(*armed) <= self.settle);
+        !in_window
     }
 
     pub fn arm(&mut self, speaker: SpeakerId, key: &'static str, now: Instant) {
@@ -185,7 +275,7 @@ impl Filter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sonos_sdk::Volume;
+    use sonos_sdk::{SonosProperty, Volume};
 
     fn id(s: &str) -> SpeakerId {
         SpeakerId::new(s)
@@ -319,6 +409,103 @@ mod tests {
         assert!(f.matches(&id("K"), Level::Speaker, coordinator_of));
         assert!(f.matches(&id("L"), Level::Coordinator, coordinator_of));
         assert!(!f.matches(&id("O"), Level::Speaker, coordinator_of));
+    }
+
+    fn rc(variable: &str, value: &str) -> RawVariable {
+        RawVariable::new(<Volume as SonosProperty>::SERVICE, variable, value)
+    }
+
+    #[test]
+    fn a_diagnostics_first_value_in_the_window_is_a_baseline_and_later_ones_print() {
+        let start = Instant::now();
+        let mut t = Tracker::new(Duration::from_secs(3), false, true);
+        t.arm_diagnostics(id("A"), start);
+        assert!(!t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "1"), start));
+        // Another speaker's variable of the same name is its own baseline.
+        t.arm_diagnostics(id("B"), start);
+        assert!(!t.observe_diagnostic(&id("B"), &rc("SubPolarity", "0"), start));
+        // A channel makes it a different variable.
+        let lf = rc("Volume", "100").with_channel("LF");
+        assert!(!t.observe_diagnostic(&id("A"), &lf, start));
+        assert!(t.observe_diagnostic(
+            &id("A"),
+            &rc("Volume", "100"),
+            start + Duration::from_secs(4)
+        ));
+        assert!(t.seen_any());
+    }
+
+    #[test]
+    fn a_diagnostic_first_seen_outside_any_window_prints() {
+        let start = Instant::now();
+        let mut t = Tracker::new(Duration::from_secs(3), false, true);
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
+        t.arm_diagnostics(id("B"), start);
+        assert!(t.observe_diagnostic(
+            &id("B"),
+            &rc("SubPolarity", "0"),
+            start + Duration::from_secs(4)
+        ));
+    }
+
+    #[test]
+    fn initial_prints_diagnostic_baselines() {
+        let start = Instant::now();
+        let mut t = Tracker::new(Duration::from_secs(3), true, true);
+        t.arm_diagnostics(id("A"), start);
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
+    }
+
+    #[test]
+    fn diagnostic_scope_follows_the_service() {
+        use sonos_sdk::{GroupVolume, RoomName};
+        let avt = RawVariable::new(
+            <PlaybackState as SonosProperty>::SERVICE,
+            "CurrentPlayMode",
+            "NORMAL",
+        );
+        assert_eq!(DiagScope::of(&avt), DiagScope::Group(Level::Coordinator));
+        let grc = RawVariable::new(<GroupVolume as SonosProperty>::SERVICE, "GroupVolume", "1");
+        assert_eq!(DiagScope::of(&grc), DiagScope::Group(Level::Group));
+        let zgt = RawVariable::new(
+            <RoomName as SonosProperty>::SERVICE,
+            "ZoneGroupState",
+            "<x/>",
+        );
+        assert_eq!(DiagScope::of(&zgt), DiagScope::Speaker(Level::Speaker));
+        assert_eq!(
+            DiagScope::of(&rc("SubPolarity", "0")),
+            DiagScope::Speaker(Level::Speaker)
+        );
+        assert_eq!(
+            diag_name(&rc("Volume", "1").with_channel("LF")),
+            "RenderingControl/Volume[LF]"
+        );
+        assert_eq!(diag_name(&avt), "AVTransport/CurrentPlayMode");
+    }
+
+    #[test]
+    fn diagnostic_filtering_by_scope() {
+        // Kitchen (K) is grouped under Living Room (L); Office (O) is alone.
+        let coordinator_of = |s: &SpeakerId| match s.as_str() {
+            "K" | "L" => Some(id("L")),
+            "O" => Some(id("O")),
+            _ => None,
+        };
+        let own = DiagScope::Speaker(Level::Speaker);
+        let transport = DiagScope::Group(Level::Coordinator);
+        let kitchen = Filter::Speaker(id("K"));
+        assert!(own.passes(&kitchen, &id("K"), coordinator_of));
+        assert!(!own.passes(&kitchen, &id("L"), coordinator_of));
+        // The group's transport, reported on its coordinator.
+        assert!(transport.passes(&kitchen, &id("L"), coordinator_of));
+        // Kitchen's own transport report, before the topology says it joined.
+        assert!(transport.passes(&kitchen, &id("K"), coordinator_of));
+        assert!(!transport.passes(&kitchen, &id("O"), coordinator_of));
+        let office = Filter::Group(id("O"));
+        assert!(!transport.passes(&office, &id("L"), coordinator_of));
+        assert!(own.passes(&office, &id("O"), coordinator_of));
     }
 
     #[test]
