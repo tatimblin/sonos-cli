@@ -72,7 +72,7 @@ sonos next
 | `queue` | Show the playback queue |
 | `queue add <uri>` | Add a URI to the queue |
 | `queue clear` | Clear the queue |
-| `watch [--json] [-p key]` | Stream state changes, one line each, until Ctrl-C |
+| `watch [--json] [--diagnostics] [-p key]` | Stream state changes, one line each, until Ctrl-C; `--diagnostics` adds the raw UPnP variables |
 | `config alias [name] [alias]` | List, set, or clear speaker/group aliases |
 
 Run `sonos` with no arguments in a terminal to open the interactive TUI.

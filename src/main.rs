@@ -67,12 +67,14 @@ fn main() -> ExitCode {
                 json,
                 initial,
                 properties,
+                diagnostics,
             } = cmd
             {
                 let args = watch::WatchArgs {
                     json,
                     initial,
                     properties,
+                    diagnostics,
                 };
                 return watch::run(&system, &config, &cli.global, &args);
             }

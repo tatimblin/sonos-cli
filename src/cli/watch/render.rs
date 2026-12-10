@@ -5,12 +5,21 @@
 
 use chrono::{DateTime, Local, SecondsFormat, Utc};
 use serde_json::{json, Map, Value};
-use sonos_sdk::{PlayMode, PlaybackState, PropertyChange, SurroundMode};
+use sonos_sdk::{PlayMode, PlaybackState, PropertyChange, RawVariable, SurroundMode};
 
+use super::track::diag_name;
 use crate::cli::{format_time_ms, track_display};
 
 /// Version of the JSON line schema. Bump on any change a consumer could notice.
 pub const SCHEMA_VERSION: u64 = 1;
+
+/// The key column of a raw-variable line in the text output. JSON uses the
+/// SDK key, `diagnostic`.
+pub const DIAG_LABEL: &str = "diag";
+
+/// The most characters of a raw value the text output shows. `ZoneGroupState`
+/// runs to kilobytes; `--json` carries every value whole.
+pub const DIAG_VALUE_WIDTH: usize = 80;
 
 /// A speaker, as the output names it.
 #[derive(Debug, Clone)]
@@ -78,10 +87,13 @@ pub fn human(line: &Line, style: &Style) -> Option<String> {
         Some(g) => g.name.clone(),
         None => line.speaker.name.clone(),
     };
+    let key = match line.value {
+        PropertyChange::Diagnostic(_) => DIAG_LABEL,
+        _ => line.key,
+    };
     Some(format!(
         "{time}  {name:<nw$}  {key:<kw$}  {value}",
         nw = style.name_width,
-        key = line.key,
         kw = style.key_width,
     ))
 }
@@ -176,11 +188,30 @@ fn text(change: &PropertyChange) -> Option<String> {
         }
         // Membership is rendered from the resolved `Line::membership`.
         PropertyChange::GroupMembership(_) => return None,
+        PropertyChange::Diagnostic(raw) => {
+            format!("{}  {}", diag_name(raw), diag_value(&raw.value))
+        }
         other => {
             tracing::debug!("watch: no text form for {}", other.key());
             return None;
         }
     })
+}
+
+/// A raw value on one line: line breaks and tabs become spaces, an empty
+/// value shows as `""`, and anything past [`DIAG_VALUE_WIDTH`] characters is
+/// cut, ending in `…`.
+fn diag_value(value: &str) -> String {
+    if value.is_empty() {
+        return "\"\"".to_string();
+    }
+    let flat = value.replace(['\r', '\n', '\t'], " ");
+    if flat.chars().count() <= DIAG_VALUE_WIDTH {
+        return flat;
+    }
+    let mut cut: String = flat.chars().take(DIAG_VALUE_WIDTH - 1).collect();
+    cut.push('…');
+    cut
 }
 
 /// `1:23 / 4:56`. A stream has no duration, and `1:23 / 0:00` would read as an
@@ -263,6 +294,17 @@ fn membership_json(m: &Membership) -> Value {
     })
 }
 
+/// The variable as the speaker sent it, value whole. `channel` is `null`
+/// except on RenderingControl levels such as `Volume` (`LF`, `RF`).
+fn diag_json(raw: &RawVariable) -> Value {
+    json!({
+        "service": raw.service.name(),
+        "variable": raw.variable,
+        "channel": raw.channel,
+        "value": raw.value,
+    })
+}
+
 fn json_value(change: &PropertyChange) -> Option<Value> {
     Some(match change {
         PropertyChange::Volume(v) => json!(v.0),
@@ -300,6 +342,7 @@ fn json_value(change: &PropertyChange) -> Option<Value> {
             "group_id": m.group_id.as_str(),
             "is_coordinator": m.is_coordinator,
         }),
+        PropertyChange::Diagnostic(raw) => diag_json(raw),
         other => {
             tracing::debug!("watch: no JSON form for {}", other.key());
             return None;
@@ -554,5 +597,70 @@ mod tests {
             assert_eq!(super::text(&change).as_deref(), Some(text));
             assert_eq!(json_value(&change), Some(json!(flag)));
         }
+    }
+
+    fn diagnostic(variable: &str, value: &str) -> PropertyChange {
+        use sonos_sdk::SonosProperty;
+        PropertyChange::Diagnostic(RawVariable::new(
+            <Volume as SonosProperty>::SERVICE,
+            variable,
+            value,
+        ))
+    }
+
+    #[test]
+    fn a_diagnostic_shows_service_variable_and_value_under_diag() {
+        let new = diagnostic("SubPolarity", "0");
+        assert_eq!(
+            body(&line("diagnostic", &new, None, None)),
+            "Living Room     diag              RenderingControl/SubPolarity  0"
+        );
+        let new = PropertyChange::Diagnostic(
+            RawVariable::new(
+                <Volume as sonos_sdk::SonosProperty>::SERVICE,
+                "Volume",
+                "100",
+            )
+            .with_channel("LF"),
+        );
+        assert!(body(&line("diagnostic", &new, None, None))
+            .ends_with("diag              RenderingControl/Volume[LF]  100"));
+    }
+
+    #[test]
+    fn a_long_diagnostic_value_is_cut_to_one_line_in_text() {
+        let long = format!("<ZoneGroupState>\n{}</ZoneGroupState>", "x".repeat(6000));
+        let new = diagnostic("ZoneGroupState", &long);
+        let text = body(&line("diagnostic", &new, None, None));
+        let value = text.split("ZoneGroupState  ").nth(1).expect("value");
+        assert_eq!(value.chars().count(), DIAG_VALUE_WIDTH);
+        assert!(value.starts_with("<ZoneGroupState> xxx"), "{value}");
+        assert!(value.ends_with("x…"), "{value}");
+        assert!(!text.contains('\n'));
+        // Exactly the width is not cut.
+        let fits = "y".repeat(DIAG_VALUE_WIDTH);
+        assert_eq!(diag_value(&fits), fits);
+        assert_eq!(diag_value("a\tb"), "a b");
+    }
+
+    #[test]
+    fn an_empty_diagnostic_value_reads_as_empty_quotes() {
+        let new = diagnostic("VirtualLineInGroupID", "");
+        assert!(body(&line("diagnostic", &new, None, None)).ends_with("VirtualLineInGroupID  \"\""));
+    }
+
+    #[test]
+    fn json_diagnostic_carries_the_whole_value() {
+        let long = "z".repeat(6000);
+        let new = diagnostic("ZoneGroupState", &long);
+        let v = parsed(&line("diagnostic", &new, None, None));
+        let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
+        assert_eq!(keys, ["v", "time", "type", "speaker", "value", "previous"]);
+        assert_eq!(v["type"], "diagnostic");
+        assert_eq!(
+            v["value"],
+            json!({"service": "RenderingControl", "variable": "ZoneGroupState", "channel": null, "value": long})
+        );
+        assert!(v["previous"].is_null());
     }
 }

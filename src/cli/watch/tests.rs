@@ -478,3 +478,270 @@ fn values_hidden_by_the_filter_still_count_as_previous() {
     state.set_property(&id(LR), Volume::new(25));
     assert_eq!(drain(&mut w, &changes), ["Living Room volume 20 → 25"]);
 }
+
+// --- --diagnostics --------------------------------------------------------
+
+fn diag_args() -> WatchArgs {
+    WatchArgs {
+        diagnostics: true,
+        ..Default::default()
+    }
+}
+
+/// A raw variable from `speaker`'s NOTIFY, as the SDK reports it.
+fn raw_event(speaker: &str, raw: RawVariable) -> ChangeEvent {
+    raw_event_at(speaker, raw, Instant::now())
+}
+
+fn raw_event_at(speaker: &str, raw: RawVariable, at: Instant) -> ChangeEvent {
+    ChangeEvent::new(
+        id(speaker),
+        PropertyChange::Diagnostic(raw),
+        sonos_sdk::WriteStamp::observed_at(sonos_sdk::ChangeSource::Event, at),
+    )
+}
+
+/// A variable of the service that carries `P`.
+fn raw<P: sonos_sdk::SonosProperty>(variable: &str, value: &str) -> RawVariable {
+    RawVariable::new(P::SERVICE, variable, value)
+}
+
+fn rendering(variable: &str, value: &str) -> RawVariable {
+    raw::<Volume>(variable, value)
+}
+fn transport(variable: &str, value: &str) -> RawVariable {
+    raw::<PlaybackState>(variable, value)
+}
+fn topology(variable: &str, value: &str) -> RawVariable {
+    raw::<sonos_sdk::RoomName>(variable, value)
+}
+
+fn push_all(w: &mut Watcher, events: Vec<ChangeEvent>) -> Vec<String> {
+    let mut out = Vec::new();
+    for event in events {
+        w.push(event, &mut out).expect("writes");
+    }
+    w.flush(&mut out).expect("writes");
+    String::from_utf8(out)
+        .expect("utf-8")
+        .lines()
+        .map(|l| l[10..].split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect()
+}
+
+#[test]
+fn diagnostics_watch_every_speaker_only_when_asked() {
+    let system = grouped();
+    let state = system.state_manager();
+    let _off = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    assert!(!state.is_watched(&id(KITCHEN), RawVariable::KEY));
+    let on = watcher(&system, &GlobalFlags::default(), &diag_args());
+    for speaker in [LR, KITCHEN, OFFICE] {
+        assert!(
+            state.is_watched(&id(speaker), RawVariable::KEY),
+            "{speaker}"
+        );
+    }
+    // The property watches stay: diagnostics only report their NOTIFYs.
+    assert!(on.watches.holds(&id(KITCHEN), WatchKey::Volume));
+    drop(on);
+    assert!(!state.is_watched(&id(KITCHEN), RawVariable::KEY));
+}
+
+#[test]
+fn a_raw_variable_prints_under_diag() {
+    let system = grouped();
+    let mut w = watcher(&system, &GlobalFlags::default(), &diag_args());
+    let lines = push_all(
+        &mut w,
+        vec![raw_event(OFFICE, rendering("SubPolarity", "0"))],
+    );
+    assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
+}
+
+#[test]
+fn without_the_flag_raw_variables_are_not_printed() {
+    let system = grouped();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let lines = push_all(
+        &mut w,
+        vec![raw_event(OFFICE, rendering("SubPolarity", "0"))],
+    );
+    assert!(lines.is_empty(), "{lines:?}");
+}
+
+#[test]
+fn diagnostics_are_added_to_a_property_selection() {
+    let system = grouped();
+    let args = WatchArgs {
+        properties: vec![WatchKey::Volume],
+        diagnostics: true,
+        ..Default::default()
+    };
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
+    let lines = push_all(
+        &mut w,
+        vec![raw_event(OFFICE, transport("CurrentPlayMode", "NORMAL"))],
+    );
+    assert_eq!(lines, ["Office diag AVTransport/CurrentPlayMode NORMAL"]);
+}
+
+#[test]
+fn a_members_own_transport_variable_is_not_dropped_like_its_playback() {
+    let system = grouped();
+    let mut w = watcher(&system, &GlobalFlags::default(), &diag_args());
+    let lines = push_all(
+        &mut w,
+        vec![
+            raw_event(KITCHEN, transport("TransportState", "PLAYING")),
+            raw_event(LR, transport("TransportState", "PLAYING")),
+        ],
+    );
+    assert_eq!(
+        lines,
+        [
+            "Kitchen diag AVTransport/TransportState PLAYING",
+            "Living Room +1 diag AVTransport/TransportState PLAYING",
+        ]
+    );
+}
+
+#[test]
+fn speaker_filter_narrows_diagnostics() {
+    let system = grouped();
+    let global = GlobalFlags {
+        speaker: Some("Kitchen".into()),
+        ..Default::default()
+    };
+    let mut w = watcher(&system, &global, &diag_args());
+    let lines = push_all(
+        &mut w,
+        vec![
+            raw_event(KITCHEN, rendering("SubPolarity", "0")),
+            raw_event(LR, rendering("SubPolarity", "0")),
+            raw_event(OFFICE, rendering("SubPolarity", "0")),
+            raw_event(LR, transport("CurrentPlayMode", "NORMAL")),
+            raw_event(OFFICE, transport("CurrentPlayMode", "NORMAL")),
+            raw_event(OFFICE, topology("ZoneGroupState", "<ZoneGroups/>")),
+            raw_event(KITCHEN, topology("ZoneGroupState", "<ZoneGroups/>")),
+        ],
+    );
+    assert_eq!(
+        lines,
+        [
+            "Kitchen diag RenderingControl/SubPolarity 0",
+            "Living Room +1 diag AVTransport/CurrentPlayMode NORMAL",
+            "Kitchen diag ZoneGroupTopology/ZoneGroupState <ZoneGroups/>",
+        ]
+    );
+}
+
+#[test]
+fn group_filter_narrows_diagnostics() {
+    let system = grouped();
+    let global = GlobalFlags {
+        group: Some("Office".into()),
+        ..Default::default()
+    };
+    let mut w = watcher(&system, &global, &diag_args());
+    let lines = push_all(
+        &mut w,
+        vec![
+            raw_event(KITCHEN, rendering("SubPolarity", "0")),
+            raw_event(LR, transport("CurrentPlayMode", "NORMAL")),
+            raw_event(OFFICE, rendering("SubPolarity", "0")),
+        ],
+    );
+    assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
+}
+
+#[test]
+fn diagnostic_startup_values_are_a_baseline_unless_initial() {
+    let system = grouped();
+    let start = Instant::now();
+    let settle = Duration::from_secs(60);
+    let mut w = Watcher::new(
+        &system,
+        &Config::default(),
+        &GlobalFlags::default(),
+        &diag_args(),
+        settle,
+        false,
+    )
+    .expect("watcher starts");
+    let lines = push_all(
+        &mut w,
+        vec![
+            raw_event_at(OFFICE, rendering("SubPolarity", "0"), start),
+            raw_event_at(OFFICE, rendering("SubPolarity", "1"), start),
+        ],
+    );
+    assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 1"]);
+
+    let args = WatchArgs {
+        initial: true,
+        ..diag_args()
+    };
+    let mut w = Watcher::new(
+        &system,
+        &Config::default(),
+        &GlobalFlags::default(),
+        &args,
+        settle,
+        false,
+    )
+    .expect("watcher starts");
+    let lines = push_all(
+        &mut w,
+        vec![raw_event_at(OFFICE, rendering("SubPolarity", "0"), start)],
+    );
+    assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
+}
+
+#[test]
+fn diagnostic_json_carries_the_variable_whole() {
+    let system = grouped();
+    let args = WatchArgs {
+        json: true,
+        ..diag_args()
+    };
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
+    let long = "<ZoneGroupState>".to_string() + &"x".repeat(6000);
+    let mut out = Vec::new();
+    w.push(
+        raw_event(LR, transport("CurrentPlayMode", "NORMAL")),
+        &mut out,
+    )
+    .unwrap();
+    w.push(
+        raw_event(OFFICE, topology("ZoneGroupState", &long)),
+        &mut out,
+    )
+    .unwrap();
+    w.flush(&mut out).unwrap();
+    let lines: Vec<serde_json::Value> = String::from_utf8(out)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("JSON line"))
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["v"], 1);
+    assert_eq!(lines[0]["type"], "diagnostic");
+    assert_eq!(lines[0]["group"]["name"], "Living Room");
+    assert_eq!(
+        lines[0]["value"],
+        serde_json::json!({"service": "AVTransport", "variable": "CurrentPlayMode", "channel": null, "value": "NORMAL"})
+    );
+    assert!(lines[0]["previous"].is_null());
+    assert_eq!(lines[1]["speaker"]["name"], "Office");
+    assert!(lines[1].get("group").is_none());
+    assert_eq!(lines[1]["value"]["value"], long.as_str());
+}
+
+#[test]
+fn every_key_is_at_least_as_wide_as_the_diag_label() {
+    // The key column is sized from the shown keys alone.
+    for key in WatchKey::value_variants() {
+        assert!(key.key().len() >= render::DIAG_LABEL.len(), "{key:?}");
+    }
+}

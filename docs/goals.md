@@ -245,6 +245,7 @@ All accept `[--speaker NAME \| --group NAME]`.
 | `sonos watch` | Stream state changes, one line each, until Ctrl-C |
 | `sonos watch --json` | The same as NDJSON, for `jq` and log shippers |
 | `sonos watch -p volume -p current_track` | Only these properties |
+| `sonos watch --diagnostics` | Also the raw UPnP variables the speakers send, typed or not |
 
 ---
 

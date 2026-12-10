@@ -117,6 +117,14 @@ pub enum Commands {
         /// Only these properties (repeatable); all are shown by default
         #[arg(long = "property", short = 'p', value_enum)]
         properties: Vec<WatchKey>,
+        /// Also print the raw UPnP variables the speakers send, typed or not
+        ///
+        /// Covers the services the watched properties subscribe to. Each
+        /// variable prints when its value changes, and its startup value with
+        /// --initial. Long values are cut short in text and given whole with
+        /// --json.
+        #[arg(long)]
+        diagnostics: bool,
     },
     /// Manage configuration
     Config {
@@ -368,5 +376,26 @@ mod tests {
                 assert_eq!(err.exit_code(), 2);
             }
         }
+    }
+
+    #[test]
+    fn watch_diagnostics_is_a_flag_and_not_a_property() {
+        assert!(matches!(
+            command(&["sonos", "watch", "--diagnostics", "-p", "volume"]),
+            Commands::Watch {
+                diagnostics: true,
+                ..
+            }
+        ));
+        assert!(matches!(
+            command(&["sonos", "watch"]),
+            Commands::Watch {
+                diagnostics: false,
+                ..
+            }
+        ));
+        // `--diagnostics` is the switch; `-p` names typed properties only.
+        let err = parse_err(&["sonos", "watch", "-p", "diagnostic"]);
+        assert_eq!(err.kind(), ErrorKind::InvalidValue);
     }
 }
