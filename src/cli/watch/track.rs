@@ -85,7 +85,9 @@ impl Level {
 pub enum DiagScope {
     /// The speaker's own subscription, e.g. RenderingControl. This includes
     /// ZoneGroupTopology: every speaker reports the household's topology from
-    /// its own subscription.
+    /// its own subscription. AlarmClock and ContentDirectory are
+    /// `Level::System`: one speaker reports them for the household, so every
+    /// filter keeps them.
     Speaker(Level),
     /// The group's: AVTransport and Queue (`Level::Coordinator`), or
     /// GroupRenderingControl (`Level::Group`). A group's NOTIFYs are reported
@@ -98,6 +100,9 @@ impl DiagScope {
         match raw.service.name() {
             "AVTransport" | "Queue" => DiagScope::Group(Level::Coordinator),
             "GroupRenderingControl" => DiagScope::Group(Level::Group),
+            // Read through one speaker for the whole household, like the
+            // alarms, favorites and playlists they carry.
+            "AlarmClock" | "ContentDirectory" => DiagScope::Speaker(Level::System),
             _ => DiagScope::Speaker(Level::Speaker),
         }
     }
@@ -270,17 +275,16 @@ impl Filter {
         level: Level,
         coordinator_of: impl Fn(&SpeakerId) -> Option<SpeakerId>,
     ) -> bool {
-        match self {
+        match (self, level) {
             // Every speaker shares the household's values, the target too.
-            _ if level == Level::System => true,
-            Filter::All => true,
-            Filter::Speaker(target) => match level {
-                Level::Speaker => speaker == target,
-                Level::Coordinator | Level::Group | Level::System => {
-                    coordinator_of(target).as_ref() == Some(speaker)
-                }
-            },
-            Filter::Group(coordinator) => coordinator_of(speaker).as_ref() == Some(coordinator),
+            (Filter::All, _) | (_, Level::System) => true,
+            (Filter::Speaker(target), Level::Speaker) => speaker == target,
+            (Filter::Speaker(target), Level::Coordinator | Level::Group) => {
+                coordinator_of(target).as_ref() == Some(speaker)
+            }
+            (Filter::Group(coordinator), _) => {
+                coordinator_of(speaker).as_ref() == Some(coordinator)
+            }
         }
     }
 }
@@ -513,6 +517,26 @@ pub(super) mod tests {
         let office = Filter::Group(id("O"));
         assert!(!transport.passes(&office, &id("L"), coordinator_of));
         assert!(own.passes(&office, &id("O"), coordinator_of));
+        // The household's, read through Living Room, pass every filter.
+        let alarms = RawVariable::new(
+            <sonos_sdk::Alarms as SonosProperty>::SERVICE,
+            "AlarmListVersion",
+            "RINCON_L:12",
+        );
+        let favorites = RawVariable::new(
+            <sonos_sdk::Favorites as SonosProperty>::SERVICE,
+            "FavoritesUpdateID",
+            "4",
+        );
+        for raw in [alarms, favorites] {
+            assert_eq!(DiagScope::of(&raw), DiagScope::Speaker(Level::System));
+            for f in [&kitchen, &office, &Filter::Group(id("L"))] {
+                assert!(
+                    DiagScope::of(&raw).passes(f, &id("L"), coordinator_of),
+                    "{f:?}"
+                );
+            }
+        }
     }
 
     #[test]

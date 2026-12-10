@@ -1118,7 +1118,8 @@ $ sonos watch
 ```
 
 The time is local. It is dimmed on a terminal, and plain when piped or when
-`NO_COLOR` is set.
+`NO_COLOR` is set. Names, titles and other text from the speakers print with each
+control character (line break, tab, escape) as a space; `--json` carries them as sent.
 
 **JSON.** Each line is one compact object. `v` is the schema version, `time` is
 RFC 3339 UTC, `previous` is `null` when unknown, and `group` appears only on
