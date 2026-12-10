@@ -1069,7 +1069,7 @@ included, even with no sub bonded: check `satellites()` before offering one.
 | `MusicSurroundLevel` | `"music_surround_level"` | `i8`, while playing music | -15..=15 |
 | `SurroundMode` | `"surround_mode"` | `Ambient` / `Full` (music) | |
 | `NightMode` | `"night_mode"` | `bool` | |
-| `SpeechEnhancement` | `"speech_enhancement"` | `bool` (`DialogLevel`) | |
+| `SpeechEnhancement` | `"speech_enhancement"` | `u8` 0–4 (`DialogLevel`; `is_on()` for any non-zero level) | |
 | `AudioDelay` | `"audio_delay"` | `u8` | 0..=5 |
 
 Level types have `new()` (clamps), `value()`, and `MIN`/`MAX` constants.

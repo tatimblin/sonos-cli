@@ -44,12 +44,13 @@ impl WatchSet {
         keys: &HashSet<WatchKey>,
     ) -> Vec<(SpeakerId, WatchKey)> {
         let groups = system.groups();
-        let members: HashSet<&SpeakerId> = groups
+        let members: HashSet<SpeakerId> = groups
             .iter()
             .flat_map(|g| {
-                g.member_ids
-                    .iter()
-                    .filter(move |id| **id != g.coordinator_id)
+                let coordinator = g.coordinator_id();
+                g.member_ids()
+                    .into_iter()
+                    .filter(move |id| *id != coordinator)
             })
             .collect();
 
@@ -87,7 +88,7 @@ impl WatchSet {
         for group in &groups {
             for &key in keys {
                 if Level::of_key(key) == Level::Group {
-                    keep(&group.coordinator_id, key, &|| watch_group(group, key));
+                    keep(&group.coordinator_id(), key, &|| watch_group(group, key));
                 }
             }
         }

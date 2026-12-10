@@ -451,10 +451,7 @@ fn a_speaker_following_another_does_not_report_playback() {
     let system = grouped();
     let changes = system.iter();
     let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
-    let follower = CurrentTrack {
-        uri: Some(format!("x-rincon:{LR}")),
-        ..CurrentTrack::new()
-    };
+    let follower = CurrentTrack::new().with_uri(format!("x-rincon:{LR}"));
     let state = system.state_manager();
     state.set_property(&id(OFFICE), follower);
     state.set_property(&id(OFFICE), PlaybackState::Playing);
