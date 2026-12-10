@@ -114,7 +114,7 @@ pub enum Commands {
         /// Also print each property's value at startup
         #[arg(long)]
         initial: bool,
-        /// Only these properties (repeatable); all are shown by default
+        /// Only these properties (repeatable); every property is shown by default
         #[arg(long = "property", short = 'p', value_enum)]
         properties: Vec<WatchKey>,
         /// Also print the raw UPnP variables the speakers send, typed or not
@@ -208,6 +208,9 @@ impl PlayModeArg {
 }
 
 /// A property `sonos watch` can report, named by its SDK key.
+///
+/// The order is the order `--help` and completions list them in: each
+/// speaker's own settings, then playback, then groups, then the household.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, ValueEnum)]
 #[value(rename_all = "snake_case")]
 pub enum WatchKey {
@@ -216,6 +219,10 @@ pub enum WatchKey {
     Bass,
     Treble,
     Loudness,
+    Balance,
+    OutputFixed,
+    Trueplay,
+    TrueplayAvailable,
     SubEnabled,
     SubLevel,
     SurroundEnabled,
@@ -224,17 +231,45 @@ pub enum WatchKey {
     SurroundMode,
     NightMode,
     SpeechEnhancement,
+    SpeechEnhanceEnabled,
     AudioDelay,
+    HeightChannelLevel,
+    OpticalConnected,
+    IrRepeater,
+    LedFeedback,
+    LineInConnected,
+    LineInLevel,
+    StatusLight,
+    ButtonLock,
+    MicEnabled,
+    Battery,
+    RoomName,
+    SoftwareVersion,
+    BondedSet,
     PlaybackState,
     Position,
     CurrentTrack,
+    NextTrack,
+    MediaSource,
+    QueuePosition,
+    Queue,
     PlayMode,
+    ValidPlayModes,
     CrossfadeMode,
     SleepTimer,
+    TransportActions,
+    TransportStatus,
+    AlarmRunning,
+    SnoozeRunning,
     GroupMembership,
+    GroupName,
     GroupVolume,
     GroupMute,
     GroupVolumeChangeable,
+    Alarms,
+    Favorites,
+    Playlists,
+    SoftwareUpdate,
 }
 
 impl WatchKey {
@@ -247,6 +282,10 @@ impl WatchKey {
             Self::Bass => sonos_sdk::Bass::KEY,
             Self::Treble => sonos_sdk::Treble::KEY,
             Self::Loudness => sonos_sdk::Loudness::KEY,
+            Self::Balance => sonos_sdk::Balance::KEY,
+            Self::OutputFixed => sonos_sdk::OutputFixed::KEY,
+            Self::Trueplay => sonos_sdk::Trueplay::KEY,
+            Self::TrueplayAvailable => sonos_sdk::TrueplayAvailable::KEY,
             Self::SubEnabled => sonos_sdk::SubEnabled::KEY,
             Self::SubLevel => sonos_sdk::SubLevel::KEY,
             Self::SurroundEnabled => sonos_sdk::SurroundEnabled::KEY,
@@ -255,17 +294,45 @@ impl WatchKey {
             Self::SurroundMode => sonos_sdk::SurroundMode::KEY,
             Self::NightMode => sonos_sdk::NightMode::KEY,
             Self::SpeechEnhancement => sonos_sdk::SpeechEnhancement::KEY,
+            Self::SpeechEnhanceEnabled => sonos_sdk::SpeechEnhanceEnabled::KEY,
             Self::AudioDelay => sonos_sdk::AudioDelay::KEY,
+            Self::HeightChannelLevel => sonos_sdk::HeightChannelLevel::KEY,
+            Self::OpticalConnected => sonos_sdk::OpticalConnected::KEY,
+            Self::IrRepeater => sonos_sdk::IrRepeater::KEY,
+            Self::LedFeedback => sonos_sdk::LedFeedback::KEY,
+            Self::LineInConnected => sonos_sdk::LineInConnected::KEY,
+            Self::LineInLevel => sonos_sdk::LineInLevel::KEY,
+            Self::StatusLight => sonos_sdk::StatusLight::KEY,
+            Self::ButtonLock => sonos_sdk::ButtonLock::KEY,
+            Self::MicEnabled => sonos_sdk::MicEnabled::KEY,
+            Self::Battery => sonos_sdk::Battery::KEY,
+            Self::RoomName => sonos_sdk::RoomName::KEY,
+            Self::SoftwareVersion => sonos_sdk::SoftwareVersion::KEY,
+            Self::BondedSet => sonos_sdk::BondedSet::KEY,
             Self::PlaybackState => sonos_sdk::PlaybackState::KEY,
             Self::Position => "position",
             Self::CurrentTrack => sonos_sdk::CurrentTrack::KEY,
+            Self::NextTrack => sonos_sdk::NextTrack::KEY,
+            Self::MediaSource => sonos_sdk::MediaSource::KEY,
+            Self::QueuePosition => sonos_sdk::QueuePosition::KEY,
+            Self::Queue => sonos_sdk::Queue::KEY,
             Self::PlayMode => sonos_sdk::PlayMode::KEY,
+            Self::ValidPlayModes => sonos_sdk::ValidPlayModes::KEY,
             Self::CrossfadeMode => sonos_sdk::CrossfadeMode::KEY,
             Self::SleepTimer => sonos_sdk::SleepTimer::KEY,
+            Self::TransportActions => sonos_sdk::TransportActions::KEY,
+            Self::TransportStatus => sonos_sdk::TransportStatus::KEY,
+            Self::AlarmRunning => sonos_sdk::AlarmRunning::KEY,
+            Self::SnoozeRunning => sonos_sdk::SnoozeRunning::KEY,
             Self::GroupMembership => "group_membership",
+            Self::GroupName => sonos_sdk::GroupName::KEY,
             Self::GroupVolume => sonos_sdk::GroupVolume::KEY,
             Self::GroupMute => sonos_sdk::GroupMute::KEY,
             Self::GroupVolumeChangeable => sonos_sdk::GroupVolumeChangeable::KEY,
+            Self::Alarms => sonos_sdk::Alarms::KEY,
+            Self::Favorites => sonos_sdk::Favorites::KEY,
+            Self::Playlists => sonos_sdk::Playlists::KEY,
+            Self::SoftwareUpdate => sonos_sdk::SoftwareUpdate::KEY,
         }
     }
 }

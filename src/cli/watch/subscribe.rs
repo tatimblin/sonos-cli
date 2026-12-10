@@ -4,13 +4,15 @@
 //! changes, so this keeps one `WatchHandle` per (speaker, property). Speaker
 //! properties are watched on every speaker. Playback and group properties are
 //! watched on coordinators only: a member watching them would report each
-//! change a second time.
+//! change a second time. Household properties are watched once, through the
+//! `SonosSystem` handles. A speaker without the hardware a property needs
+//! (a line-in, an HTControl soundbar) has no handle for it and is skipped.
 
 use std::collections::{HashMap, HashSet};
 
 use sonos_sdk::{Group, SdkError, SonosSystem, Speaker, SpeakerId, WatchHandle, WatchMode};
 
-use super::track::Level;
+use super::track::{household, Level};
 use crate::cli::WatchKey;
 
 /// A watch handle with its property type erased.
@@ -78,7 +80,7 @@ impl WatchSet {
                 let wanted = match Level::of_key(key) {
                     Level::Speaker => true,
                     Level::Coordinator => coordinates,
-                    Level::Group => false,
+                    Level::Group | Level::System => false,
                 };
                 if wanted {
                     keep(&speaker.id, key, &|| watch_speaker(&speaker, key));
@@ -90,6 +92,11 @@ impl WatchSet {
                 if Level::of_key(key) == Level::Group {
                     keep(&group.coordinator_id(), key, &|| watch_group(group, key));
                 }
+            }
+        }
+        for &key in keys {
+            if Level::of_key(key) == Level::System {
+                keep(&household(), key, &|| watch_household(system, key));
             }
         }
         armed
@@ -119,6 +126,10 @@ fn watch_speaker(s: &Speaker, key: WatchKey) -> Option<Acquired> {
         Bass => boxed(s.bass.watch()),
         Treble => boxed(s.treble.watch()),
         Loudness => boxed(s.loudness.watch()),
+        Balance => boxed(s.balance.watch()),
+        OutputFixed => boxed(s.output_fixed.watch()),
+        Trueplay => boxed(s.trueplay.watch()),
+        TrueplayAvailable => boxed(s.trueplay_available.watch()),
         SubEnabled => boxed(s.sub_enabled.watch()),
         SubLevel => boxed(s.sub_level.watch()),
         SurroundEnabled => boxed(s.surround_enabled.watch()),
@@ -127,23 +138,67 @@ fn watch_speaker(s: &Speaker, key: WatchKey) -> Option<Acquired> {
         SurroundMode => boxed(s.surround_mode.watch()),
         NightMode => boxed(s.night_mode.watch()),
         SpeechEnhancement => boxed(s.speech_enhancement.watch()),
+        SpeechEnhanceEnabled => boxed(s.speech_enhance_enabled.watch()),
         AudioDelay => boxed(s.audio_delay.watch()),
+        HeightChannelLevel => boxed(s.height_channel_level.watch()),
+        // Only some models have these: `None` is skipped without a word.
+        OpticalConnected => boxed(s.optical_connected.as_ref()?.watch()),
+        IrRepeater => boxed(s.ir_repeater.as_ref()?.watch()),
+        LedFeedback => boxed(s.led_feedback.as_ref()?.watch()),
+        LineInConnected => boxed(s.line_in_connected.as_ref()?.watch()),
+        LineInLevel => boxed(s.line_in_level.as_ref()?.watch()),
+        StatusLight => boxed(s.status_light.watch()),
+        ButtonLock => boxed(s.button_lock.watch()),
+        MicEnabled => boxed(s.mic_enabled.watch()),
+        Battery => boxed(s.battery.watch()),
+        RoomName => boxed(s.room_name.watch()),
+        SoftwareVersion => boxed(s.software_version.watch()),
+        BondedSet => boxed(s.bonded_set.watch()),
         PlaybackState => boxed(s.playback_state.watch()),
         Position => boxed(s.position.watch()),
         CurrentTrack => boxed(s.current_track.watch()),
+        NextTrack => boxed(s.next_track.watch()),
+        MediaSource => boxed(s.media_source.watch()),
+        QueuePosition => boxed(s.queue_position.watch()),
+        Queue => boxed(s.queue.watch()),
         PlayMode => boxed(s.play_mode.watch()),
+        ValidPlayModes => boxed(s.valid_play_modes.watch()),
         CrossfadeMode => boxed(s.crossfade_mode.watch()),
         SleepTimer => boxed(s.sleep_timer.watch()),
+        TransportActions => boxed(s.transport_actions.watch()),
+        TransportStatus => boxed(s.transport_status.watch()),
+        AlarmRunning => boxed(s.alarm_running.watch()),
+        SnoozeRunning => boxed(s.snooze_running.watch()),
         GroupMembership => boxed(s.group_membership.watch()),
-        GroupVolume | GroupMute | GroupVolumeChangeable => None,
+        GroupName
+        | GroupVolume
+        | GroupMute
+        | GroupVolumeChangeable
+        | Alarms
+        | Favorites
+        | Playlists
+        | SoftwareUpdate => None,
     }
 }
 
 fn watch_group(g: &Group, key: WatchKey) -> Option<Acquired> {
     match key {
+        WatchKey::GroupName => boxed(g.name.watch()),
         WatchKey::GroupVolume => boxed(g.volume.watch()),
         WatchKey::GroupMute => boxed(g.mute.watch()),
         WatchKey::GroupVolumeChangeable => boxed(g.volume_changeable.watch()),
+        _ => None,
+    }
+}
+
+/// The household's properties, through the handles `SonosSystem` hangs them
+/// on. Each is `None` only when the system has no speakers.
+fn watch_household(system: &SonosSystem, key: WatchKey) -> Option<Acquired> {
+    match key {
+        WatchKey::Alarms => boxed(system.alarms()?.watch()),
+        WatchKey::Favorites => boxed(system.favorites()?.watch()),
+        WatchKey::Playlists => boxed(system.playlists()?.watch()),
+        WatchKey::SoftwareUpdate => boxed(system.software_update()?.watch()),
         _ => None,
     }
 }

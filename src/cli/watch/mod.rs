@@ -15,7 +15,7 @@ use std::time::{Duration, Instant, SystemTime};
 use chrono::{DateTime, Utc};
 use sonos_sdk::{
     ChangeEvent, CurrentTrack, DiagnosticsHandle, GroupId, PlaybackSource, PropertyChange,
-    RawVariable, SonosSystem, SpeakerId,
+    RawVariable, SoftwareUpdate, SoftwareVersion, SonosSystem, SpeakerId,
 };
 
 use clap::ValueEnum;
@@ -26,7 +26,7 @@ use crate::errors::CliError;
 
 use render::{GroupRef, Line, Membership, Style, Who};
 use subscribe::WatchSet;
-use track::{DiagScope, Filter, Level, Tracker, Verdict};
+use track::{household, DiagScope, Filter, Level, Tracker, Verdict};
 
 /// How long after a watch starts its first value counts as the startup
 /// baseline rather than a change.
@@ -173,7 +173,7 @@ impl<'a> Watcher<'a> {
             Filter::All
         };
 
-        // Everything by default: flags narrow what is shown, never reveal it.
+        // Everything by default: flags only narrow what is shown.
         let selected = if args.properties.is_empty() {
             WatchKey::value_variants().to_vec()
         } else {
@@ -186,8 +186,13 @@ impl<'a> Watcher<'a> {
         let names: HashMap<SpeakerId, String> =
             speakers.into_iter().map(|s| (s.id, s.name)).collect();
         let style = Style {
-            // Room for a group's " +N" suffix.
-            name_width: names.values().map(|n| n.chars().count()).max().unwrap_or(0) + 3,
+            // Room for a group's " +N" suffix, and for the household label.
+            name_width: names
+                .values()
+                .map(|n| n.chars().count() + 3)
+                .chain([render::HOUSEHOLD_LABEL.len()])
+                .max()
+                .unwrap_or(0),
             // Every key is at least as wide as `diag`.
             key_width: shown.iter().map(|k| k.len()).max().unwrap_or(0),
             color,
@@ -233,12 +238,6 @@ impl<'a> Watcher<'a> {
             }
         }
         for (id, key) in self.watches.sync(self.system, &self.watched) {
-            // A new watch may open a subscription, whose first NOTIFY reports
-            // every variable of its service: a silent baseline, as for the
-            // property itself.
-            if self.diagnostics.is_some() {
-                self.tracker.arm_diagnostics(id.clone(), now);
-            }
             self.tracker.arm(id, key.key(), now);
         }
     }
@@ -294,12 +293,15 @@ impl<'a> Watcher<'a> {
         if level == Level::Coordinator && follows_another(change, self.system, &event.speaker_id) {
             return Ok(());
         }
+        // A household value is the same whichever speaker reports it, so it
+        // is remembered once and a repeat through another speaker is skipped.
+        let owner = match level {
+            Level::System => household(),
+            _ => event.speaker_id.clone(),
+        };
         // Every value is remembered, printed or not, so the next line that does
         // print shows the true previous value.
-        let previous = match self
-            .tracker
-            .observe(&event.speaker_id, change, event.timestamp)
-        {
+        let previous = match self.tracker.observe(&owner, change, event.timestamp) {
             Verdict::Print(previous) => previous,
             Verdict::Baseline | Verdict::Skip => return Ok(()),
         };
@@ -328,8 +330,9 @@ impl<'a> Watcher<'a> {
                 id: event.speaker_id.as_str().to_string(),
                 name: self.name(&event.speaker_id),
             },
+            household: level == Level::System,
             group: match level {
-                Level::Speaker => None,
+                Level::Speaker | Level::System => None,
                 Level::Coordinator | Level::Group => group.map(|g| GroupRef {
                     id: g.id.as_str().to_string(),
                     name: self.name(&g.coordinator_id),
@@ -348,6 +351,10 @@ impl<'a> Watcher<'a> {
                         _ => None,
                     },
                 )),
+                _ => None,
+            },
+            behind: match change {
+                PropertyChange::SoftwareUpdate(update) => self.behind(update),
                 _ => None,
             },
         };
@@ -378,10 +385,7 @@ impl<'a> Watcher<'a> {
         if self.diagnostics.is_none() {
             return Ok(());
         }
-        if !self
-            .tracker
-            .observe_diagnostic(&event.speaker_id, raw, event.timestamp)
-        {
+        if !self.tracker.observe_diagnostic(&event.speaker_id, raw) {
             return Ok(());
         }
         let state = self.system.state_manager();
@@ -411,10 +415,12 @@ impl<'a> Watcher<'a> {
                 id: event.speaker_id.as_str().to_string(),
                 name: self.name(&event.speaker_id),
             },
+            household: false,
             group,
             value: &event.change,
             previous: None,
             membership: None,
+            behind: None,
         };
         let text = if self.json {
             render::json(&line)
@@ -458,6 +464,28 @@ impl<'a> Watcher<'a> {
             .get(id)
             .cloned()
             .unwrap_or_else(|| id.as_str().to_string())
+    }
+
+    /// The speakers running an older version than `update` offers, or `None`
+    /// when no speaker's version is known yet.
+    fn behind(&self, update: &SoftwareUpdate) -> Option<Vec<Who>> {
+        let state = self.system.state_manager();
+        let mut known = false;
+        let mut behind: Vec<Who> = self
+            .system
+            .speakers()
+            .into_iter()
+            .filter_map(|s| {
+                let version = state.get_property::<SoftwareVersion>(&s.id)?;
+                known = true;
+                update.is_newer_than(&version).then(|| Who {
+                    id: s.id.as_str().to_string(),
+                    name: s.name,
+                })
+            })
+            .collect();
+        behind.sort_by(|a, b| a.name.cmp(&b.name));
+        known.then_some(behind)
     }
 
     fn membership(&self, group_id: &GroupId, is_coordinator: bool) -> Membership {

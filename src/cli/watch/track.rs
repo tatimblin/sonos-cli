@@ -19,17 +19,34 @@ pub enum Level {
     Coordinator,
     /// A group property, e.g. group volume. Reported under the coordinator.
     Group,
+    /// The household's, e.g. the alarm list: every speaker reports the same
+    /// value. Watched once, through `SonosSystem`, and reported once, under
+    /// no speaker.
+    System,
+}
+
+/// The id the tracker files household values under, so the same value
+/// reported through two speakers prints once. No speaker has an empty id.
+pub fn household() -> SpeakerId {
+    SpeakerId::new("")
 }
 
 impl Level {
     pub fn of_key(key: WatchKey) -> Level {
         use WatchKey::*;
         match key {
-            PlaybackState | Position | CurrentTrack | PlayMode | CrossfadeMode | SleepTimer => {
-                Level::Coordinator
-            }
-            GroupVolume | GroupMute | GroupVolumeChangeable => Level::Group,
-            _ => Level::Speaker,
+            PlaybackState | Position | CurrentTrack | NextTrack | MediaSource | QueuePosition
+            | Queue | PlayMode | ValidPlayModes | CrossfadeMode | SleepTimer | TransportActions
+            | TransportStatus | AlarmRunning | SnoozeRunning => Level::Coordinator,
+            GroupName | GroupVolume | GroupMute | GroupVolumeChangeable => Level::Group,
+            Alarms | Favorites | Playlists | SoftwareUpdate => Level::System,
+            Volume | Mute | Bass | Treble | Loudness | Balance | OutputFixed | Trueplay
+            | TrueplayAvailable | SubEnabled | SubLevel | SurroundEnabled | SurroundLevel
+            | MusicSurroundLevel | SurroundMode | NightMode | SpeechEnhancement
+            | SpeechEnhanceEnabled | AudioDelay | HeightChannelLevel | OpticalConnected
+            | IrRepeater | LedFeedback | LineInConnected | LineInLevel | StatusLight
+            | ButtonLock | MicEnabled | Battery | RoomName | SoftwareVersion | BondedSet
+            | GroupMembership => Level::Speaker,
         }
     }
 
@@ -38,12 +55,26 @@ impl Level {
             PropertyChange::PlaybackState(_)
             | PropertyChange::Position(_)
             | PropertyChange::CurrentTrack(_)
+            | PropertyChange::NextTrack(_)
+            | PropertyChange::MediaSource(_)
+            | PropertyChange::QueuePosition(_)
+            | PropertyChange::Queue(_)
             | PropertyChange::PlayMode(_)
+            | PropertyChange::ValidPlayModes(_)
             | PropertyChange::CrossfadeMode(_)
-            | PropertyChange::SleepTimer(_) => Level::Coordinator,
-            PropertyChange::GroupVolume(_)
+            | PropertyChange::SleepTimer(_)
+            | PropertyChange::TransportActions(_)
+            | PropertyChange::TransportStatus(_)
+            | PropertyChange::AlarmRunning(_)
+            | PropertyChange::SnoozeRunning(_) => Level::Coordinator,
+            PropertyChange::GroupName(_)
+            | PropertyChange::GroupVolume(_)
             | PropertyChange::GroupMute(_)
             | PropertyChange::GroupVolumeChangeable(_) => Level::Group,
+            PropertyChange::Alarms(_)
+            | PropertyChange::Favorites(_)
+            | PropertyChange::Playlists(_)
+            | PropertyChange::SoftwareUpdate(_) => Level::System,
             _ => Level::Speaker,
         }
     }
@@ -54,7 +85,9 @@ impl Level {
 pub enum DiagScope {
     /// The speaker's own subscription, e.g. RenderingControl. This includes
     /// ZoneGroupTopology: every speaker reports the household's topology from
-    /// its own subscription.
+    /// its own subscription. AlarmClock and ContentDirectory are
+    /// `Level::System`: one speaker reports them for the household, so every
+    /// filter keeps them.
     Speaker(Level),
     /// The group's: AVTransport and Queue (`Level::Coordinator`), or
     /// GroupRenderingControl (`Level::Group`). A group's NOTIFYs are reported
@@ -67,6 +100,9 @@ impl DiagScope {
         match raw.service.name() {
             "AVTransport" | "Queue" => DiagScope::Group(Level::Coordinator),
             "GroupRenderingControl" => DiagScope::Group(Level::Group),
+            // Read through one speaker for the whole household, like the
+            // alarms, favorites and playlists they carry.
+            "AlarmClock" | "ContentDirectory" => DiagScope::Speaker(Level::System),
             _ => DiagScope::Speaker(Level::Speaker),
         }
     }
@@ -129,8 +165,6 @@ pub struct Tracker {
     seen: bool,
     /// Raw variables each speaker has reported, by [`diag_name`].
     diag_seen: HashSet<(SpeakerId, String)>,
-    /// When each speaker last gained a subscription its diagnostics cover.
-    diag_armed: HashMap<SpeakerId, Instant>,
 }
 
 impl Tracker {
@@ -146,40 +180,22 @@ impl Tracker {
             hide_transitioning,
             seen: false,
             diag_seen: HashSet::new(),
-            diag_armed: HashMap::new(),
         }
-    }
-
-    /// Start a settle window for `speaker`'s raw variables: its diagnostics
-    /// just began, or it gained a subscription whose first NOTIFY will report
-    /// every variable that service has.
-    pub fn arm_diagnostics(&mut self, speaker: SpeakerId, now: Instant) {
-        self.diag_armed.insert(speaker, now);
     }
 
     /// Whether to print a raw variable.
     ///
     /// The SDK reports a variable only when its value differs from the last one
     /// that speaker sent, so every report after the first is a change and
-    /// prints. The first report of each variable is its startup value, a silent
-    /// baseline like a property's, when it arrives within `settle` of the
-    /// speaker's last [`arm_diagnostics`](Self::arm_diagnostics).
-    pub fn observe_diagnostic(
-        &mut self,
-        speaker: &SpeakerId,
-        raw: &RawVariable,
-        at: Instant,
-    ) -> bool {
+    /// prints. The first report of each variable is a silent baseline whenever
+    /// it arrives, unless `initial`: a subscription's first NOTIFY carries
+    /// every variable of its service, and a speaker that started out polling
+    /// sends it long after any settle window, when printing it would flood
+    /// the output with dozens of values that did not change.
+    pub fn observe_diagnostic(&mut self, speaker: &SpeakerId, raw: &RawVariable) -> bool {
         self.seen = true;
         let first = self.diag_seen.insert((speaker.clone(), diag_name(raw)));
-        if !first || self.initial {
-            return true;
-        }
-        let in_window = self
-            .diag_armed
-            .get(speaker)
-            .is_some_and(|armed| at.saturating_duration_since(*armed) <= self.settle);
-        !in_window
+        !first || self.initial
     }
 
     pub fn arm(&mut self, speaker: SpeakerId, key: &'static str, now: Instant) {
@@ -243,10 +259,10 @@ fn same_value(a: &PropertyChange, b: &PropertyChange) -> bool {
 pub enum Filter {
     All,
     /// A speaker's own properties, plus playback and group properties of the
-    /// group it is in right now.
+    /// group it is in right now, and the household's.
     Speaker(SpeakerId),
     /// Everything in the group this speaker coordinates: its playback and
-    /// group properties, and its members' own properties.
+    /// group properties, its members' own properties, and the household's.
     Group(SpeakerId),
 }
 
@@ -259,21 +275,22 @@ impl Filter {
         level: Level,
         coordinator_of: impl Fn(&SpeakerId) -> Option<SpeakerId>,
     ) -> bool {
-        match self {
-            Filter::All => true,
-            Filter::Speaker(target) => match level {
-                Level::Speaker => speaker == target,
-                Level::Coordinator | Level::Group => {
-                    coordinator_of(target).as_ref() == Some(speaker)
-                }
-            },
-            Filter::Group(coordinator) => coordinator_of(speaker).as_ref() == Some(coordinator),
+        match (self, level) {
+            // Every speaker shares the household's values, the target too.
+            (Filter::All, _) | (_, Level::System) => true,
+            (Filter::Speaker(target), Level::Speaker) => speaker == target,
+            (Filter::Speaker(target), Level::Coordinator | Level::Group) => {
+                coordinator_of(target).as_ref() == Some(speaker)
+            }
+            (Filter::Group(coordinator), _) => {
+                coordinator_of(speaker).as_ref() == Some(coordinator)
+            }
         }
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use sonos_sdk::{SonosProperty, Volume};
 
@@ -416,45 +433,39 @@ mod tests {
     }
 
     #[test]
-    fn a_diagnostics_first_value_in_the_window_is_a_baseline_and_later_ones_print() {
-        let start = Instant::now();
+    fn a_diagnostics_first_value_is_a_baseline_and_later_ones_print() {
         let mut t = Tracker::new(Duration::from_secs(3), false, true);
-        t.arm_diagnostics(id("A"), start);
-        assert!(!t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
-        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "1"), start));
+        assert!(!t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0")));
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "1")));
         // Another speaker's variable of the same name is its own baseline.
-        t.arm_diagnostics(id("B"), start);
-        assert!(!t.observe_diagnostic(&id("B"), &rc("SubPolarity", "0"), start));
+        assert!(!t.observe_diagnostic(&id("B"), &rc("SubPolarity", "0")));
         // A channel makes it a different variable.
         let lf = rc("Volume", "100").with_channel("LF");
-        assert!(!t.observe_diagnostic(&id("A"), &lf, start));
-        assert!(t.observe_diagnostic(
-            &id("A"),
-            &rc("Volume", "100"),
-            start + Duration::from_secs(4)
-        ));
+        assert!(!t.observe_diagnostic(&id("A"), &lf));
+        assert!(!t.observe_diagnostic(&id("A"), &rc("Volume", "100")));
+        assert!(t.observe_diagnostic(&id("A"), &rc("Volume", "90")));
         assert!(t.seen_any());
     }
 
+    /// A speaker that started out polling sends its first NOTIFY, with every
+    /// variable of the service, long after startup. Those are first reports,
+    /// not changes: printing them flooded the output with about 80 lines.
     #[test]
-    fn a_diagnostic_first_seen_outside_any_window_prints() {
-        let start = Instant::now();
+    fn a_diagnostics_first_value_is_a_baseline_however_late_it_arrives() {
         let mut t = Tracker::new(Duration::from_secs(3), false, true);
-        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
-        t.arm_diagnostics(id("B"), start);
-        assert!(t.observe_diagnostic(
-            &id("B"),
-            &rc("SubPolarity", "0"),
-            start + Duration::from_secs(4)
-        ));
+        for variable in ["SubPolarity", "Bass", "Treble", "Loudness"] {
+            assert!(
+                !t.observe_diagnostic(&id("A"), &rc(variable, "0")),
+                "{variable}"
+            );
+        }
+        assert!(t.observe_diagnostic(&id("A"), &rc("Bass", "2")));
     }
 
     #[test]
     fn initial_prints_diagnostic_baselines() {
-        let start = Instant::now();
         let mut t = Tracker::new(Duration::from_secs(3), true, true);
-        t.arm_diagnostics(id("A"), start);
-        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0"), start));
+        assert!(t.observe_diagnostic(&id("A"), &rc("SubPolarity", "0")));
     }
 
     #[test]
@@ -506,6 +517,26 @@ mod tests {
         let office = Filter::Group(id("O"));
         assert!(!transport.passes(&office, &id("L"), coordinator_of));
         assert!(own.passes(&office, &id("O"), coordinator_of));
+        // The household's, read through Living Room, pass every filter.
+        let alarms = RawVariable::new(
+            <sonos_sdk::Alarms as SonosProperty>::SERVICE,
+            "AlarmListVersion",
+            "RINCON_L:12",
+        );
+        let favorites = RawVariable::new(
+            <sonos_sdk::Favorites as SonosProperty>::SERVICE,
+            "FavoritesUpdateID",
+            "4",
+        );
+        for raw in [alarms, favorites] {
+            assert_eq!(DiagScope::of(&raw), DiagScope::Speaker(Level::System));
+            for f in [&kitchen, &office, &Filter::Group(id("L"))] {
+                assert!(
+                    DiagScope::of(&raw).passes(f, &id("L"), coordinator_of),
+                    "{f:?}"
+                );
+            }
+        }
     }
 
     #[test]
@@ -519,5 +550,108 @@ mod tests {
         );
         assert_eq!(Level::of_key(WatchKey::GroupVolume), Level::Group);
         assert_eq!(Level::of_key(WatchKey::GroupMembership), Level::Speaker);
+    }
+
+    /// Every key's level, as `Level::of_key` gives it, matches the level of
+    /// the change the SDK sends for it, so a key is watched where its changes
+    /// are printed from.
+    #[test]
+    fn every_keys_level_matches_its_changes_level() {
+        use clap::ValueEnum;
+        let changes = sample_changes();
+        // `Position` and `GroupMembership` are not exported, so no sample
+        // can be built here; `levels_agree_for_keys_and_changes` covers them.
+        let skipped = [WatchKey::Position, WatchKey::GroupMembership];
+        for key in WatchKey::value_variants() {
+            if skipped.contains(key) {
+                continue;
+            }
+            let change = changes
+                .iter()
+                .find(|c| c.key() == key.key())
+                .unwrap_or_else(|| panic!("no sample change for {key:?}"));
+            assert_eq!(Level::of_key(*key), Level::of_change(change), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn household_values_pass_every_filter() {
+        let coordinator_of = |s: &SpeakerId| match s.as_str() {
+            "K" | "L" => Some(id("L")),
+            _ => None,
+        };
+        for f in [
+            Filter::All,
+            Filter::Speaker(id("K")),
+            Filter::Group(id("L")),
+            Filter::Speaker(id("O")),
+        ] {
+            assert!(
+                f.matches(&household(), Level::System, coordinator_of),
+                "{f:?}"
+            );
+        }
+    }
+
+    /// One change per `WatchKey` but `position` and `group_membership`,
+    /// whose types are not exported, for tests that cover every key.
+    pub(crate) fn sample_changes() -> Vec<PropertyChange> {
+        use sonos_sdk::*;
+        vec![
+            PropertyChange::Volume(Volume::new(20)),
+            PropertyChange::Mute(Mute::new(true)),
+            PropertyChange::Bass(Bass::new(1)),
+            PropertyChange::Treble(Treble::new(-1)),
+            PropertyChange::Loudness(Loudness::new(true)),
+            PropertyChange::Balance(Balance::new(100, 80)),
+            PropertyChange::OutputFixed(OutputFixed::new(false)),
+            PropertyChange::Trueplay(Trueplay::new(true)),
+            PropertyChange::TrueplayAvailable(TrueplayAvailable::new(true)),
+            PropertyChange::SubEnabled(SubEnabled::new(true)),
+            PropertyChange::SubLevel(SubLevel::new(2)),
+            PropertyChange::SurroundEnabled(SurroundEnabled::new(true)),
+            PropertyChange::SurroundLevel(SurroundLevel::new(0)),
+            PropertyChange::MusicSurroundLevel(MusicSurroundLevel::new(1)),
+            PropertyChange::SurroundMode(SurroundMode::Full),
+            PropertyChange::NightMode(NightMode::new(false)),
+            PropertyChange::SpeechEnhancement(SpeechEnhancement::new(3)),
+            PropertyChange::SpeechEnhanceEnabled(SpeechEnhanceEnabled::new(true)),
+            PropertyChange::AudioDelay(AudioDelay::new(2)),
+            PropertyChange::HeightChannelLevel(HeightChannelLevel::new(-2)),
+            PropertyChange::OpticalConnected(OpticalConnected::new(true)),
+            PropertyChange::IrRepeater(IrRepeater::On),
+            PropertyChange::LedFeedback(LedFeedback::new(true)),
+            PropertyChange::LineInConnected(LineInConnected::new(false)),
+            PropertyChange::LineInLevel(LineInLevel::new(4, 4)),
+            PropertyChange::StatusLight(StatusLight::new(true)),
+            PropertyChange::ButtonLock(ButtonLock::new(false)),
+            PropertyChange::MicEnabled(MicEnabled::new(true)),
+            PropertyChange::Battery(Battery::new(85, ChargingState::Charging, Some(35))),
+            PropertyChange::RoomName(RoomName::new("Kitchen")),
+            PropertyChange::SoftwareVersion(SoftwareVersion::new("85.0-64200")),
+            PropertyChange::BondedSet(BondedSet::standalone()),
+            PropertyChange::PlaybackState(PlaybackState::Playing),
+            PropertyChange::CurrentTrack(CurrentTrack::new().with_title("Reckoner")),
+            PropertyChange::NextTrack(NextTrack::new().with_title("House of Cards")),
+            PropertyChange::MediaSource(MediaSource::new("x-rincon-queue:RINCON_A#0")),
+            PropertyChange::QueuePosition(QueuePosition::new(3, 12)),
+            PropertyChange::Queue(Queue::new(vec![QueueItem::new(1)], 4)),
+            PropertyChange::PlayMode(PlayMode::Normal),
+            PropertyChange::ValidPlayModes(ValidPlayModes::from_upnp("SHUFFLE,REPEAT")),
+            PropertyChange::CrossfadeMode(CrossfadeMode::new(false)),
+            PropertyChange::SleepTimer(SleepTimer::off()),
+            PropertyChange::TransportActions(TransportActions::from_upnp("Play, Stop")),
+            PropertyChange::TransportStatus(TransportStatus::Ok),
+            PropertyChange::AlarmRunning(AlarmRunning::new(false)),
+            PropertyChange::SnoozeRunning(SnoozeRunning::new(false)),
+            PropertyChange::GroupName(GroupName::new("Living Room + 1")),
+            PropertyChange::GroupVolume(GroupVolume::new(30)),
+            PropertyChange::GroupMute(GroupMute::new(false)),
+            PropertyChange::GroupVolumeChangeable(GroupVolumeChangeable::new(true)),
+            PropertyChange::Alarms(Alarms::new(vec![])),
+            PropertyChange::Favorites(Favorites::new(vec![])),
+            PropertyChange::Playlists(Playlists::new(vec![])),
+            PropertyChange::SoftwareUpdate(SoftwareUpdate::none()),
+        ]
     }
 }

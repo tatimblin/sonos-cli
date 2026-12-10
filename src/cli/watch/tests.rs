@@ -11,15 +11,27 @@ const LR: &str = "RINCON_LR";
 const KITCHEN: &str = "RINCON_KITCHEN";
 const OFFICE: &str = "RINCON_OFFICE";
 
-/// Living Room coordinating Kitchen; Office on its own.
+/// Living Room coordinating Kitchen; Office on its own. Every speaker is a
+/// Sonos One.
 fn grouped() -> SonosSystem {
+    grouped_models(["Sonos One"; 3])
+}
+
+/// `grouped()` with the models of Living Room, Kitchen and Office, in that
+/// order.
+fn grouped_models(models: [&str; 3]) -> SonosSystem {
+    let model_of = |id: &str| match id {
+        LR => models[0],
+        KITCHEN => models[1],
+        _ => models[2],
+    };
     let device = |id: &str, name: &str, ip: &str| Device {
         id: id.to_string(),
         name: name.to_string(),
         room_name: name.to_string(),
         ip_address: ip.to_string(),
         port: 1400,
-        model_name: "Sonos One".to_string(),
+        model_name: model_of(id).to_string(),
     };
     let (lr, kitchen, office) = (
         SpeakerId::new(LR),
@@ -481,9 +493,12 @@ fn values_hidden_by_the_filter_still_count_as_previous() {
 
 // --- --diagnostics --------------------------------------------------------
 
+/// `--diagnostics --initial`: each variable's first report is a silent
+/// baseline otherwise, and these tests feed one report per variable.
 fn diag_args() -> WatchArgs {
     WatchArgs {
         diagnostics: true,
+        initial: true,
         ..Default::default()
     }
 }
@@ -575,8 +590,7 @@ fn diagnostics_are_added_to_a_property_selection() {
     let system = grouped();
     let args = WatchArgs {
         properties: vec![WatchKey::Volume],
-        diagnostics: true,
-        ..Default::default()
+        ..diag_args()
     };
     let mut w = watcher(&system, &GlobalFlags::default(), &args);
     let lines = push_all(
@@ -655,45 +669,44 @@ fn group_filter_narrows_diagnostics() {
     assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
 }
 
+/// A speaker that started out polling sends its first NOTIFY long after
+/// startup, carrying every variable of the service. Those first reports are a
+/// baseline whenever they arrive; only `--initial` prints them.
 #[test]
-fn diagnostic_startup_values_are_a_baseline_unless_initial() {
+fn diagnostic_first_reports_are_a_baseline_whenever_they_arrive_unless_initial() {
     let system = grouped();
-    let start = Instant::now();
-    let settle = Duration::from_secs(60);
-    let mut w = Watcher::new(
-        &system,
-        &Config::default(),
-        &GlobalFlags::default(),
-        &diag_args(),
-        settle,
-        false,
-    )
-    .expect("watcher starts");
+    let late = Instant::now() + Duration::from_secs(120);
+    let args = WatchArgs {
+        diagnostics: true,
+        ..Default::default()
+    };
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
     let lines = push_all(
         &mut w,
         vec![
-            raw_event_at(OFFICE, rendering("SubPolarity", "0"), start),
-            raw_event_at(OFFICE, rendering("SubPolarity", "1"), start),
+            raw_event_at(OFFICE, rendering("SubPolarity", "0"), late),
+            raw_event_at(OFFICE, rendering("Bass", "0"), late),
+            raw_event_at(OFFICE, rendering("SubPolarity", "1"), late),
         ],
     );
     assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 1"]);
 
-    let args = WatchArgs {
-        initial: true,
-        ..diag_args()
-    };
-    let mut w = Watcher::new(
-        &system,
-        &Config::default(),
-        &GlobalFlags::default(),
-        &args,
-        settle,
-        false,
-    )
-    .expect("watcher starts");
+    // Typed properties keep their settle window: with none, a first value is
+    // a change.
+    system
+        .state_manager()
+        .set_property(&id(OFFICE), Volume::new(30));
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
+    system
+        .state_manager()
+        .set_property(&id(OFFICE), Volume::new(25));
+    assert_eq!(drain(&mut w, &changes), ["Office volume 25"]);
+
+    let mut w = watcher(&system, &GlobalFlags::default(), &diag_args());
     let lines = push_all(
         &mut w,
-        vec![raw_event_at(OFFICE, rendering("SubPolarity", "0"), start)],
+        vec![raw_event_at(OFFICE, rendering("SubPolarity", "0"), late)],
     );
     assert_eq!(lines, ["Office diag RenderingControl/SubPolarity 0"]);
 }
@@ -744,4 +757,361 @@ fn every_key_is_at_least_as_wide_as_the_diag_label() {
     for key in WatchKey::value_variants() {
         assert!(key.key().len() >= render::DIAG_LABEL.len(), "{key:?}");
     }
+}
+
+// --- properties added in sonos-sdk 0.15 -------------------------------------
+
+/// The speaker household values are watched through: the lowest id.
+const HOUSEHOLD_VIA: &str = KITCHEN;
+
+fn json_args() -> WatchArgs {
+    WatchArgs {
+        json: true,
+        ..Default::default()
+    }
+}
+
+/// Every JSON line printed for the pending changes.
+fn drain_json(w: &mut Watcher, changes: &sonos_sdk::ChangeIterator) -> Vec<serde_json::Value> {
+    let mut out = Vec::new();
+    for event in changes.try_iter() {
+        w.push(event, &mut out).expect("writes");
+    }
+    w.flush(&mut out).expect("writes");
+    String::from_utf8(out)
+        .expect("utf-8")
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("JSON line"))
+        .collect()
+}
+
+#[test]
+fn new_keys_are_watched_at_their_level() {
+    let system = grouped();
+    let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    // A speaker's own: every speaker, members too.
+    for key in [
+        WatchKey::StatusLight,
+        WatchKey::Balance,
+        WatchKey::SoftwareVersion,
+        WatchKey::BondedSet,
+        WatchKey::Trueplay,
+    ] {
+        for speaker in [LR, KITCHEN, OFFICE] {
+            assert!(w.watches.holds(&id(speaker), key), "{key:?} on {speaker}");
+        }
+    }
+    // The coordinator's: coordinators only.
+    for key in [
+        WatchKey::NextTrack,
+        WatchKey::AlarmRunning,
+        WatchKey::SnoozeRunning,
+        WatchKey::QueuePosition,
+        WatchKey::ValidPlayModes,
+    ] {
+        assert!(w.watches.holds(&id(LR), key), "{key:?}");
+        assert!(w.watches.holds(&id(OFFICE), key), "{key:?}");
+        assert!(!w.watches.holds(&id(KITCHEN), key), "{key:?}");
+    }
+    // The group's: through the group, filed under its coordinator.
+    assert!(w.watches.holds(&id(LR), WatchKey::GroupName));
+    assert!(!w.watches.holds(&id(KITCHEN), WatchKey::GroupName));
+    // The household's: once, under no speaker.
+    for key in [
+        WatchKey::Alarms,
+        WatchKey::Favorites,
+        WatchKey::Playlists,
+        WatchKey::SoftwareUpdate,
+    ] {
+        assert!(w.watches.holds(&track::household(), key), "{key:?}");
+        for speaker in [LR, KITCHEN, OFFICE] {
+            assert!(!w.watches.holds(&id(speaker), key), "{key:?} on {speaker}");
+        }
+    }
+}
+
+/// `queue` carries every track on each edit, so it is the one key left out
+/// of the default set; `-p queue` asks for it.
+#[test]
+fn the_queue_is_watched_on_the_coordinator_by_default() {
+    let system = grouped();
+    let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    assert!(w.watches.holds(&id(LR), WatchKey::Queue));
+    assert!(!w.watches.holds(&id(KITCHEN), WatchKey::Queue));
+    let args = WatchArgs {
+        properties: vec![WatchKey::Volume],
+        ..Default::default()
+    };
+    let w = watcher(&system, &GlobalFlags::default(), &args);
+    assert!(!w.watches.holds(&id(LR), WatchKey::Queue));
+}
+
+#[test]
+fn every_key_is_in_the_default_set() {
+    use clap::ValueEnum;
+    let system = grouped();
+    let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    for key in WatchKey::value_variants() {
+        assert!(w.shown.contains(key.key()), "{key:?}");
+    }
+}
+
+/// A Sonos One has no HTControl or AudioIn, so those keys are skipped on it
+/// without a warning; a Playbar and a Connect:Amp have them.
+#[test]
+fn model_only_keys_are_watched_only_where_the_speaker_has_them() {
+    let system = grouped_models(["Sonos Playbar", "Sonos One", "Sonos Connect:Amp"]);
+    let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let theater = [
+        WatchKey::OpticalConnected,
+        WatchKey::IrRepeater,
+        WatchKey::LedFeedback,
+    ];
+    let line_in = [WatchKey::LineInConnected, WatchKey::LineInLevel];
+    for key in theater {
+        assert!(w.watches.holds(&id(LR), key), "{key:?}");
+        assert!(!w.watches.holds(&id(KITCHEN), key), "{key:?}");
+        assert!(!w.watches.holds(&id(OFFICE), key), "{key:?}");
+    }
+    for key in line_in {
+        assert!(w.watches.holds(&id(OFFICE), key), "{key:?}");
+        assert!(!w.watches.holds(&id(KITCHEN), key), "{key:?}");
+        assert!(!w.watches.holds(&id(LR), key), "{key:?}");
+    }
+    // The skipped keys are still shown wherever a speaker has them.
+    assert!(w.shown.contains("ir_repeater") && w.shown.contains("line_in_level"));
+}
+
+#[test]
+fn a_speakers_new_settings_print_under_the_speaker() {
+    use sonos_sdk::{IrRepeater, LineInLevel, StatusLight};
+    let system = grouped_models(["Sonos Playbar", "Sonos One", "Sonos Connect:Amp"]);
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let state = system.state_manager();
+    state.set_property(&id(KITCHEN), StatusLight::new(false));
+    state.set_property(&id(LR), IrRepeater::Off);
+    state.set_property(&id(OFFICE), LineInLevel::new(1, 1));
+    state.set_property(&id(OFFICE), LineInLevel::new(4, 4));
+
+    assert_eq!(
+        drain(&mut w, &changes),
+        [
+            "Kitchen status_light off",
+            "Living Room ir_repeater off",
+            "Office line_in_level 1",
+            "Office line_in_level 1 → 4",
+        ]
+    );
+}
+
+#[test]
+fn a_coordinators_new_playback_values_print_once_under_the_group() {
+    use sonos_sdk::{AlarmRunning, NextTrack, QueuePosition};
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let state = system.state_manager();
+    state.set_property(&id(LR), AlarmRunning::new(true));
+    // Written through the member: the SDK stores it on the coordinator.
+    state.set_property(&id(KITCHEN), QueuePosition::new(3, 12));
+    state.set_property(
+        &id(LR),
+        NextTrack::new()
+            .with_title("House of Cards")
+            .with_artist("Radiohead"),
+    );
+
+    let mut lines = drain(&mut w, &changes);
+    // A member's own report of a coordinator value is dropped too.
+    let mut out = Vec::new();
+    w.push(
+        ChangeEvent::new(
+            id(KITCHEN),
+            PropertyChange::AlarmRunning(AlarmRunning::new(false)),
+            sonos_sdk::WriteStamp::now(sonos_sdk::ChangeSource::Event),
+        ),
+        &mut out,
+    )
+    .unwrap();
+    w.flush(&mut out).unwrap();
+    assert!(out.is_empty(), "{}", String::from_utf8_lossy(&out));
+    lines.sort();
+    assert_eq!(
+        lines,
+        [
+            "Living Room +1 alarm_running running",
+            "Living Room +1 next_track Radiohead - House of Cards",
+            "Living Room +1 queue_position track 3 of 12",
+        ]
+    );
+}
+
+#[test]
+fn group_name_prints_under_the_group() {
+    use sonos_sdk::GroupName;
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    system.state_manager().set_group_property(
+        &GroupId::new("RINCON_LR:1"),
+        GroupName::new("Living Room + 1"),
+    );
+    assert_eq!(
+        drain(&mut w, &changes),
+        ["Living Room +1 group_name Living Room + 1"]
+    );
+}
+
+fn two_alarms() -> sonos_sdk::Alarms {
+    let alarm = |n: u32, enabled: bool| {
+        let mut a = sonos_sdk::Alarm::new(n, id(LR));
+        a.enabled = enabled;
+        a.volume = 25;
+        a
+    };
+    sonos_sdk::Alarms::new(vec![alarm(1, true), alarm(2, false)])
+}
+
+#[test]
+fn household_values_print_once_labelled_with_the_household() {
+    use sonos_sdk::{Favorite, Favorites, Playlists};
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let state = system.state_manager();
+    state.set_property(&id(HOUSEHOLD_VIA), two_alarms());
+    state.set_property(
+        &id(HOUSEHOLD_VIA),
+        Favorites::new(vec![Favorite::new("FV:2/1", "KEXP")]),
+    );
+    state.set_property(&id(HOUSEHOLD_VIA), Playlists::default());
+    assert_eq!(
+        drain(&mut w, &changes),
+        [
+            "household alarms 2 alarms (1 enabled)",
+            "household favorites 1 favorite",
+            "household playlists no playlists",
+        ]
+    );
+
+    // The same list reported through other speakers is not printed again.
+    let stamp = sonos_sdk::WriteStamp::now(sonos_sdk::ChangeSource::Event);
+    let lines = push_all(
+        &mut w,
+        [LR, OFFICE, KITCHEN]
+            .iter()
+            .map(|s| ChangeEvent::new(id(s), PropertyChange::Alarms(two_alarms()), stamp))
+            .collect(),
+    );
+    assert!(lines.is_empty(), "{lines:?}");
+}
+
+#[test]
+fn household_values_pass_the_speaker_and_group_filters() {
+    for global in [
+        GlobalFlags {
+            speaker: Some("Office".into()),
+            ..Default::default()
+        },
+        GlobalFlags {
+            group: Some("Living Room".into()),
+            ..Default::default()
+        },
+    ] {
+        let system = grouped();
+        let changes = system.iter();
+        let mut w = watcher(&system, &global, &WatchArgs::default());
+        system
+            .state_manager()
+            .set_property(&id(HOUSEHOLD_VIA), two_alarms());
+        assert_eq!(
+            drain(&mut w, &changes),
+            ["household alarms 2 alarms (1 enabled)"],
+            "{global:?}"
+        );
+    }
+}
+
+#[test]
+fn household_json_lines_carry_a_household_object_and_the_whole_list() {
+    let system = grouped();
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &json_args());
+    system
+        .state_manager()
+        .set_property(&id(HOUSEHOLD_VIA), two_alarms());
+    let lines = drain_json(&mut w, &changes);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    let v = &lines[0];
+    assert_eq!(v["v"], 1);
+    assert_eq!(v["type"], "alarms");
+    assert!(v.get("speaker").is_none(), "{v}");
+    assert!(v.get("group").is_none(), "{v}");
+    assert_eq!(
+        v["household"],
+        serde_json::json!({"via": {"id": KITCHEN, "name": "Kitchen"}})
+    );
+    assert_eq!(v["value"].as_array().unwrap().len(), 2);
+    assert_eq!(v["value"][0]["volume"], 25);
+    assert!(v["previous"].is_null());
+}
+
+#[test]
+fn software_update_counts_the_speakers_behind() {
+    use sonos_sdk::{SoftwareUpdate, SoftwareVersion, UpdateItem};
+    let system = grouped();
+    let state = system.state_manager();
+    state.set_property(&id(LR), SoftwareVersion::new("98.1-83231"));
+    state.set_property(&id(KITCHEN), SoftwareVersion::new("92.0-71170"));
+    state.set_property(&id(OFFICE), SoftwareVersion::new("92.0-71170"));
+
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
+    let offered = SoftwareUpdate::new(UpdateItem::new("98.1-83231"));
+    state.set_property(&id(HOUSEHOLD_VIA), offered.clone());
+    assert_eq!(
+        drain(&mut w, &changes),
+        ["household software_update update 98.1-83231 available, 2 speakers behind"]
+    );
+
+    let changes = system.iter();
+    let mut w = watcher(&system, &GlobalFlags::default(), &json_args());
+    state.set_property(&id(HOUSEHOLD_VIA), SoftwareUpdate::none());
+    state.set_property(&id(HOUSEHOLD_VIA), offered);
+    let lines = drain_json(&mut w, &changes);
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines[1]["value"]["available"]["version"], "98.1-83231");
+    assert_eq!(
+        lines[1]["value"]["behind"],
+        serde_json::json!([
+            {"id": KITCHEN, "name": "Kitchen"},
+            {"id": OFFICE, "name": "Office"},
+        ])
+    );
+    assert!(lines[1]["previous"]["available"].is_null());
+}
+
+#[test]
+fn new_keys_can_be_selected_alone() {
+    use sonos_sdk::{SoftwareVersion, StatusLight};
+    let system = grouped();
+    let changes = system.iter();
+    let args = WatchArgs {
+        properties: vec![WatchKey::Alarms, WatchKey::StatusLight],
+        ..Default::default()
+    };
+    let mut w = watcher(&system, &GlobalFlags::default(), &args);
+    let state = system.state_manager();
+    state.set_property(&id(OFFICE), StatusLight::new(true));
+    state.set_property(&id(OFFICE), SoftwareVersion::new("92.0-71170"));
+    state.set_property(&id(HOUSEHOLD_VIA), two_alarms());
+    assert_eq!(
+        drain(&mut w, &changes),
+        [
+            "Office status_light on",
+            "household alarms 2 alarms (1 enabled)"
+        ]
+    );
+    assert!(!w.watches.holds(&track::household(), WatchKey::Favorites));
 }

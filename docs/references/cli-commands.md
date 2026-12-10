@@ -714,9 +714,16 @@ Turn speech enhancement on or off, for clearer dialogue.
 sonos speech <on|off> --speaker NAME
 ```
 
+Newer soundbars (Arc Ultra) have levels 1 to 4 (low to max); older ones have only
+on. `on` reads the speaker first and leaves a soundbar that is already on at its
+level, so it never lowers one set to 3 in the Sonos app. From off it sets level 1.
+`off` always switches it off.
+
 ```bash
 $ sonos speech on --speaker Basement
 Speech enhancement on (Basement)
+$ sonos speech on --speaker Den
+Speech enhancement already on (level 3) (Den)
 ```
 
 ---
@@ -987,19 +994,23 @@ sonos watch [--json] [--initial] [--diagnostics] [-p PROPERTY]... [--speaker NAM
 | `--initial` | bool | no | Also print each property's value at startup |
 | `--property KEY`, `-p KEY` | key | no | Only these properties; repeatable |
 | `--diagnostics` | bool | no | Also print the raw UPnP variables the speakers send, typed or not; see [Diagnostics](#diagnostics) |
-| `--speaker NAME` | string | no | The speaker's own properties, plus playback and group properties of its current group |
-| `--group NAME` | string | no | The group's playback and group properties, and its members' own properties |
+| `--speaker NAME` | string | no | The speaker's own properties, plus playback and group properties of its current group, and the household's |
+| `--group NAME` | string | no | The group's playback and group properties, its members' own properties, and the household's |
 
 With neither `--speaker` nor `--group`, every speaker is watched. `--group` wins
 when both are given. Filters follow regrouping: `--speaker Kitchen` shows the
-playback of whatever group Kitchen is in now.
+playback of whatever group Kitchen is in now. Household values (alarms, favorites,
+playlists, the software update) belong to every speaker, so both filters keep them.
 
 `--offline` and `--quiet` are usage errors (exit 2). `--require-live` exits 1
 if no speaker has reported anything within 3 seconds; without it, a warning goes
 to stderr and watching continues.
 
 **Properties.** `-p` takes the SDK property keys, which are also the second column
-of the text output and the JSON `type`:
+of the text output and the JSON `type`. "Reported by" is where a value lives:
+**speaker** values are each speaker's own; **group** values are the group's,
+reported once under its coordinator; **household** values are the same on every
+speaker, so they are watched once and printed once (see [Household](#household)).
 
 | Key | Reported by | Text |
 |-----|-------------|------|
@@ -1007,22 +1018,54 @@ of the text output and the JSON `type`:
 | `mute` | speaker | `muted` / `unmuted` |
 | `bass`, `treble` | speaker | signed, `+2 → -1` |
 | `loudness` | speaker | `on` / `off` |
-| `sub_enabled`, `surround_enabled`, `night_mode`, `speech_enhancement` | speaker | `on` / `off` |
-| `sub_level`, `surround_level`, `music_surround_level` | speaker | signed level |
+| `balance` | speaker | `center`, `left 20`, `right 100`; `center → right 20` |
+| `output_fixed` | speaker | `fixed` / `variable` (a line-out at full level ignores volume) |
+| `trueplay` | speaker | `on` / `off` |
+| `trueplay_available` | speaker | `available` / `unavailable` (a Trueplay tuning exists) |
+| `sub_enabled`, `surround_enabled`, `night_mode`, `speech_enhancement`, `speech_enhance_enabled` | speaker | `on` / `off` (`speech_enhancement` is `on` at any level 1–4) |
+| `sub_level`, `surround_level`, `music_surround_level`, `height_channel_level` | speaker | signed level, `+3 → -2` |
 | `surround_mode` | speaker | `ambient` / `full` |
 | `audio_delay` | speaker | `0`–`5` |
+| `optical_connected` | speaker (soundbars, Amp) | `connected` / `disconnected` |
+| `ir_repeater` | speaker (soundbars, Amp) | `on` / `off` / `disabled` |
+| `led_feedback` | speaker (soundbars, Amp) | `on` / `off`; not evented, see below |
+| `line_in_connected` | speaker (line-in models) | `connected` / `disconnected` |
+| `line_in_level` | speaker (line-in models) | `1 → 4`; `4/6` when left and right differ |
+| `status_light` | speaker | `on` / `off` |
+| `button_lock` | speaker | `locked` / `unlocked` |
+| `mic_enabled` | speaker (models with a microphone) | `on` / `off` |
+| `battery` | speaker (Roam, Move) | `85%, charging` / `85%, not charging` |
+| `room_name` | speaker | the room's name, after a rename |
+| `software_version` | speaker | `85.0-64200` |
+| `bonded_set` | speaker | `standalone`, `stereo pair: left, right`, `home theater: main, left surround, right surround, sub` |
 | `group_membership` | speaker | `joined Living Room`, `left Living Room`, `standalone`, `coordinator, +2 members` |
 | `playback_state` | group | `playing` / `paused` / `stopped` |
 | `current_track` | group | `Artist - Title` |
+| `next_track` | group | `Artist - Title`; `none` |
+| `media_source` | group | the source's name (`KEXP`), else its kind (`queue`, `tv`, `line in`, `app stream`, `stream`, `track`), else its URI; `nothing loaded` |
+| `queue_position` | group | `track 3 of 12`; `empty` |
+| `queue` | group | `224 tracks`; `empty`. In `--json`, every track on each queue edit |
 | `play_mode` | group | names as in `sonos mode` |
+| `valid_play_modes` | group | the modes the source allows, as the speaker names them: `SHUFFLE, REPEAT, CROSSFADE`; `none` |
 | `crossfade_mode` | group | `on` / `off` |
 | `position` | group | `1:23 / 4:56`; `1:23` for a stream with no duration |
 | `sleep_timer` | group | `29:58 left` / `off` |
+| `transport_actions` | group | the actions the source allows: `Set, Stop, Pause, Play, Next` |
+| `transport_status` | group | `ok` / `error_occurred` |
+| `alarm_running` | group | `running` / `not running` |
+| `snooze_running` | group | `snoozing` / `not snoozing` |
+| `group_name` | group | `Living Room + 1` |
 | `group_volume` | group | `30 → 28` |
 | `group_mute` | group | `muted` / `unmuted` |
 | `group_volume_changeable` | group | `adjustable` / `fixed` |
+| `alarms` | household | `3 alarms (2 enabled)`; `no alarms` |
+| `favorites` | household | `12 favorites`; `no favorites` |
+| `playlists` | household | `3 playlists`; `no playlists` |
+| `software_update` | household | `update 98.1-83231 available, 2 speakers behind`; `98.1-83231, every speaker has it`; `no update` |
 
-All are shown by default; `-p` only narrows. `position` is read when playback
+Every key is shown by default; `-p` only narrows. Each queue edit makes the SDK
+read the whole queue again and puts every track in the `--json` line; use `-p` to
+leave `queue` out if that is too much. `position` is read when playback
 starts, stops or changes track, so it shows where a track paused rather than
 ticking along. Speakers do not announce sleep timer changes, so `sleep_timer`
 appears only when something else reads the timer; setting one with `sonos sleep`
@@ -1033,6 +1076,34 @@ report every group value again. The text output
 leaves out the brief `transitioning` state between tracks, and the group volume
 and mute of a speaker alone in its group, which repeat its own; `--json` keeps both.
 
+Some keys exist only on some models: `optical_connected`, `ir_repeater` and
+`led_feedback` on soundbars and the Amp, `line_in_connected` and `line_in_level`
+on speakers with a line-in (Connect, Connect:Amp, Amp, Port, Play:5, Five, Era
+100/300). Other speakers are skipped without a warning. `battery` and `mic_enabled`
+are watched everywhere but only a speaker with a battery or a microphone reports
+them.
+
+`led_feedback` is not evented: a speaker sends nothing when it changes. `watch`
+reads it once at startup, so a change made in the Sonos app afterwards does not
+show until `watch` is restarted. `status_light` and `button_lock` are read again
+after every DeviceProperties event, so they show within a moment. `next_track`,
+`valid_play_modes`, `alarm_running`, `snooze_running`, `optical_connected`,
+`line_in_connected`, `mic_enabled` and `software_update` have no read action: they
+appear with the speaker's first event, never while it is polled. `room_name`,
+`software_version`, `bonded_set` and `group_name` are read with the topology before
+the watches start, and the SDK reports only what changes after that, so `--initial`
+does not print them; a rename, update or regroup does.
+
+<a id="household"></a>**Household.** `alarms`, `favorites`, `playlists` and
+`software_update` belong to the household: every speaker serves the same list.
+`watch` follows each once, through one speaker (the SDK picks the one with the
+lowest id), and prints each change once, labelled `household` instead of a speaker
+or group. The text shows a summary; `--json` carries the whole list.
+`software_update` counts the speakers whose `software_version` is older than the
+update offered; with no speaker's version known yet it says only
+`update 98.1-83231 available`. Sonos does not say which models an update is for, so
+a speaker that cannot take it (an older S1-era player) still counts as behind.
+
 **Example:**
 
 ```bash
@@ -1042,14 +1113,18 @@ $ sonos watch
 14:03:25  Living Room +1    current_track         Radiohead - Reckoner
 14:03:31  Living Room +1    group_volume          30 → 28
 14:03:40  Kitchen           group_membership      joined Living Room
+14:05:02  household         alarms                3 alarms (2 enabled)
 ```
 
 The time is local. It is dimmed on a terminal, and plain when piped or when
-`NO_COLOR` is set.
+`NO_COLOR` is set. Names, titles and other text from the speakers print with each
+control character (line break, tab, escape) as a space; `--json` carries them as sent.
 
 **JSON.** Each line is one compact object. `v` is the schema version, `time` is
 RFC 3339 UTC, `previous` is `null` when unknown, and `group` appears only on
-group properties, where `speaker` is the coordinator:
+group properties, where `speaker` is the coordinator. A household line has
+`household` in place of `speaker`: `{"via": {"id": ..., "name": ...}}`, the speaker
+it was read through. Every other line has `speaker` and no `household`:
 
 ```bash
 $ sonos watch --json
@@ -1057,10 +1132,36 @@ $ sonos watch --json
 {"v":1,"time":"2026-12-09T22:03:25.102Z","type":"playback_state","speaker":{"id":"RINCON_A","name":"Living Room"},"group":{"id":"RINCON_A:12","name":"Living Room"},"value":"playing","previous":"paused"}
 {"v":1,"time":"2026-12-09T22:03:25.140Z","type":"current_track","speaker":{"id":"RINCON_A","name":"Living Room"},"group":{"id":"RINCON_A:12","name":"Living Room"},"value":{"title":"Reckoner","artist":"Radiohead","album":"In Rainbows","album_art_uri":null,"uri":"x-sonos-spotify:..."},"previous":null}
 {"v":1,"time":"2026-12-09T22:03:40.015Z","type":"group_membership","speaker":{"id":"RINCON_K","name":"Kitchen"},"value":{"group_id":"RINCON_A:13","group_name":"Living Room","is_coordinator":false},"previous":{"group_id":"RINCON_K:4","group_name":"Kitchen","is_coordinator":true}}
+{"v":1,"time":"2026-12-09T22:05:02.318Z","type":"alarms","household":{"via":{"id":"RINCON_A","name":"Living Room"}},"value":[{"id":4,"start_time":"07:00:00","duration":"02:00:00","recurrence":"WEEKDAYS","enabled":true,"room":"RINCON_A","program_uri":"x-rincon-buzzer:0","play_mode":"shuffle_no_repeat","volume":25,"include_linked_zones":false}],"previous":[]}
 ```
 
-Values are numbers, booleans, lowercase snake_case strings, or objects for
-`current_track`, `position`, `sleep_timer`, `group_membership` and `diagnostic`. Lines are written
+Values are numbers, booleans, lowercase snake_case strings, or these shapes:
+
+| Key | JSON value |
+|-----|------------|
+| `position` | `{"position_ms", "duration_ms"}` |
+| `current_track`, `next_track` | `{"title", "artist", "album", "album_art_uri", "uri"}`, each a string or `null` |
+| `sleep_timer` | `{"remaining_ms"}`, `null` when off |
+| `group_membership` | `{"group_id", "group_name", "is_coordinator"}` |
+| `balance` | `{"left", "right", "position"}`: channel volumes 0–100, position -100 (left) to 100 (right) |
+| `line_in_level` | `{"left", "right"}` |
+| `battery` | `{"level", "charging", "temperature_c"}`; `charging` is `charging`, `not_charging` or `unknown` |
+| `bonded_set` | `{"kind", "members": [{"id", "channels", "role"}]}`; `kind` is `standalone`, `stereo_pair`, `home_theater` or `with_sub`; `role` is `main`, `left`, `right`, `left_surround`, `right_surround`, `sub` or `other` |
+| `media_source` | `{"uri", "title", "source"}`; `source` is `queue`, `tv`, `line_in`, `app_stream`, `stream`, `track`, `group_follower`, `other`, or `null` with nothing loaded |
+| `queue_position` | `{"track", "total"}` |
+| `queue` | `{"update_id", "tracks": [{"position", "title", "artist", "album", "album_art_uri", "uri", "duration_ms"}]}` |
+| `valid_play_modes`, `transport_actions` | an array of strings, as the speaker names them |
+| `ir_repeater` | `"on"`, `"off"` or `"disabled"` |
+| `transport_status` | `"ok"`, `"error_occurred"`, or another status as sent |
+| `speech_enhancement` | `true` at any level 1–4 |
+| `alarms` | an array of `{"id", "start_time", "duration", "recurrence", "enabled", "room", "program_uri", "play_mode", "volume", "include_linked_zones"}`; `recurrence` as Sonos writes it (`ONCE`, `WEEKDAYS`, `ON_135`), `room` a speaker id |
+| `favorites` | an array of `{"id", "title", "uri", "album_art_uri", "description", "kind"}`; `kind` is `instant_play`, `shortcut`, another value as sent, or `null` |
+| `playlists` | an array of `{"id", "title", "uri", "album_art_uri"}` |
+| `software_update` | `{"available": {"version", "kind", "url"} or null, "behind": [{"id", "name"}] or null}`; `behind` is `null` when no speaker's version is known, and always `null` in `previous` |
+| `diagnostic` | see [Diagnostics](#diagnostics) |
+
+Alarms and favorites leave out their DIDL-Lite metadata. Programs should skip a
+`type` they do not know: new properties add new types without a new `v`. Lines are written
 as they happen, so `sonos watch --json | jq .` and log shippers (Vector, Fluent Bit,
 Promtail) read them live. Each change is held until the speakers go quiet for a
 quarter second (a second at most), so a speaker joining a group is judged by the
@@ -1087,19 +1188,22 @@ $ sonos watch --diagnostics --initial -s Basement
   (`ZoneGroupState` is about 6 KB):
   `{"v":1,...,"type":"diagnostic","speaker":{...},"value":{"service":"RenderingControl","variable":"SubPolarity","channel":null,"value":"0"},"previous":null}`.
   `channel` is `null` except on RenderingControl levels; `previous` is always `null`.
-- Startup values follow the same rule as properties: each variable's first value
-  is a silent baseline unless `--initial` is given. After that a variable prints
-  each time its value changes. The SDK reports a variable only when it differs from
+- Each variable's first value from each speaker is a silent baseline unless
+  `--initial` is given, whenever it arrives: a speaker that started out polling
+  and sends its first NOTIFY minutes later does not flood the output with every
+  variable of the service. After that a variable prints each time its value
+  changes. The SDK reports a variable only when it differs from
   the last value that speaker sent, so a NOTIFY that repeats unchanged values
   prints nothing, and `watch` adds no dedupe of its own.
 - Diagnostics open no subscription. They report the NOTIFYs of the services the
-  watched properties subscribe to: RenderingControl, AVTransport,
-  GroupRenderingControl and ZoneGroupTopology with no `-p`; fewer when `-p` narrows
-  the properties (ZoneGroupTopology is always there, since `watch` always follows
-  group membership). DeviceProperties, AlarmClock, ContentDirectory, HTControl,
-  AudioIn and Queue are not watched, and nothing subscribes to GroupManagement, so
-  their variables never appear. Polls carry no variables, so nothing appears while
-  the SDK is polling.
+  watched properties subscribe to: with no `-p`, RenderingControl, AVTransport,
+  GroupRenderingControl, ZoneGroupTopology and DeviceProperties on every speaker,
+  HTControl and AudioIn on the speakers that have them, and AlarmClock and
+  ContentDirectory on the one speaker the household values are read through.
+  Fewer when `-p` narrows the properties (ZoneGroupTopology is always there, since
+  `watch` always follows group membership). Queue appears only with `-p queue`,
+  and nothing subscribes to GroupManagement. Polls carry no variables, so nothing
+  appears while the SDK is polling.
 - A group's AVTransport and GroupRenderingControl variables come from its
   coordinator and are labelled with the group, like playback properties. Unlike
   them, a member's own variables are never dropped, and every speaker reports the
@@ -1107,6 +1211,9 @@ $ sonos watch --diagnostics --initial -s Basement
   prints a `ZoneGroupState` line per speaker.
 - `--speaker` shows the speaker's own variables and its group's AVTransport and
   GroupRenderingControl variables; `--group` shows the group's and its members'.
+  Both keep the AlarmClock and ContentDirectory variables, which are the
+  household's, like the `alarms`, `favorites` and `playlists` they carry. They are
+  labelled with the speaker they are read through.
 - `-p diagnostic` is not accepted: `-p` names typed properties, and
   `--diagnostics` is the switch.
 
