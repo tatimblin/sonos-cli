@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.14.0](https://github.com/tatimblin/sonos-cli/compare/v0.13.3...v0.14.0) - 2026-12-10
+
+### Added
+
+- watch every property sonos-sdk 0.15 adds ([#145](https://github.com/tatimblin/sonos-cli/pull/145))
+- add sonos watch --diagnostics for raw UPnP variables ([#144](https://github.com/tatimblin/sonos-cli/pull/144))
+- add sonos watch to stream state changes ([#141](https://github.com/tatimblin/sonos-cli/pull/141))
+
 ## [0.13.3](https://github.com/tatimblin/sonos-cli/compare/v0.13.2...v0.13.3) - 2026-12-09
 
 ### Fixed
