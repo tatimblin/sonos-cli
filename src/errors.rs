@@ -39,6 +39,11 @@ impl CliError {
             Self::Sdk(e) => {
                 if matches!(e, sonos_sdk::SdkError::DiscoveryFailed(_)) || e.is_network_error() {
                     Some(diagnostics::discovery_hint())
+                } else if matches!(e, sonos_sdk::SdkError::InvalidOperation(_)) {
+                    // The speaker refused the request on purpose, such as a
+                    // volume change while its line-out is fixed. The SDK's
+                    // message says why; a connectivity hint would mislead.
+                    None
                 } else {
                     Some("Check network connectivity and speaker power.")
                 }
@@ -118,6 +123,17 @@ mod tests {
     fn sdk_discovery_failure_gets_discovery_hint() {
         let err = CliError::from(discovery_failed());
         assert_eq!(err.recovery_hint(), Some(diagnostics::discovery_hint()));
+    }
+
+    #[test]
+    fn invalid_operation_shows_the_sdk_message_without_a_hint() {
+        let err = CliError::from(SdkError::InvalidOperation(
+            "volume cannot be changed while the line-out is fixed (output_fixed)".into(),
+        ));
+        assert!(err
+            .to_string()
+            .contains("volume cannot be changed while the line-out is fixed"));
+        assert_eq!(err.recovery_hint(), None);
     }
 
     #[test]
