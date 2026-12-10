@@ -57,6 +57,7 @@ pub fn format_time_ms(ms: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sonos_sdk::CurrentTrack;
 
     #[test]
     fn format_time_ms_values() {
@@ -78,41 +79,37 @@ mod tests {
         );
     }
 
-    fn track(
-        artist: Option<&str>,
-        title: Option<&str>,
-        uri: Option<&str>,
-    ) -> sonos_sdk::CurrentTrack {
-        crate::test_support::track(|t| {
-            t.artist = artist.map(Into::into);
-            t.title = title.map(Into::into);
-            t.uri = uri.map(Into::into);
-        })
-    }
-
     #[test]
     fn track_display_uses_metadata_when_present() {
         assert_eq!(
-            track_display(&track(Some("Artist"), Some("Song"), Some("x-file:1"))),
+            track_display(
+                &CurrentTrack::new()
+                    .with_artist("Artist")
+                    .with_title("Song")
+                    .with_uri("x-file:1")
+            ),
             "Artist - Song"
         );
-        assert_eq!(track_display(&track(None, Some("Song"), None)), "Song");
+        assert_eq!(
+            track_display(&CurrentTrack::new().with_title("Song")),
+            "Song"
+        );
     }
 
     #[test]
     fn track_display_flags_loaded_stream_without_metadata() {
         assert_eq!(
-            track_display(&track(None, None, Some("x-sonosapi-stream:s123"))),
+            track_display(&CurrentTrack::new().with_uri("x-sonosapi-stream:s123")),
             "Playing (no metadata)"
         );
     }
 
     #[test]
     fn track_display_keeps_unknown_when_nothing_loaded() {
-        assert_eq!(track_display(&track(None, None, None)), "Unknown");
-        assert_eq!(track_display(&track(None, None, Some(""))), "Unknown");
+        assert_eq!(track_display(&CurrentTrack::new()), "Unknown");
+        assert_eq!(track_display(&CurrentTrack::new().with_uri("")), "Unknown");
         assert_eq!(
-            track_display(&track(None, None, Some("x-rincon:RINCON_123"))),
+            track_display(&CurrentTrack::new().with_uri("x-rincon:RINCON_123")),
             "Unknown"
         );
     }

@@ -4,9 +4,8 @@
 //! Volumes stay at 50 or below, matching the rule for live-speaker tests.
 
 use super::*;
-use crate::test_support::track;
 use sonos_sdk::sonos_discovery::Device;
-use sonos_sdk::{GroupVolume, PlaybackState, Volume};
+use sonos_sdk::{CurrentTrack, GroupVolume, PlaybackState, Volume};
 
 const LR: &str = "RINCON_LR";
 const KITCHEN: &str = "RINCON_KITCHEN";
@@ -452,7 +451,7 @@ fn a_speaker_following_another_does_not_report_playback() {
     let system = grouped();
     let changes = system.iter();
     let mut w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
-    let follower = track(|t| t.uri = Some(format!("x-rincon:{LR}")));
+    let follower = CurrentTrack::new().with_uri(format!("x-rincon:{LR}"));
     let state = system.state_manager();
     state.set_property(&id(OFFICE), follower);
     state.set_property(&id(OFFICE), PlaybackState::Playing);

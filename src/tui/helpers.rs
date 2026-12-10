@@ -20,35 +20,32 @@ pub fn track_summary(track: &Option<CurrentTrack>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_support::track;
 
     #[test]
     fn test_track_summary_both_fields() {
-        let track = Some(track(|t| {
-            t.title = Some("Song".into());
-            t.artist = Some("Artist".into());
-        }));
+        let track = Some(CurrentTrack::new().with_title("Song").with_artist("Artist"));
         assert_eq!(track_summary(&track), Some("Song \u{2014} Artist".into()));
     }
 
     #[test]
     fn test_track_summary_title_only() {
-        let track = Some(track(|t| {
-            t.title = Some("Song".into());
-            t.uri = Some("x-sonos-spotify:abc".into());
-        }));
+        let track = Some(
+            CurrentTrack::new()
+                .with_title("Song")
+                .with_uri("x-sonos-spotify:abc"),
+        );
         assert_eq!(track_summary(&track), Some("Song".into()));
     }
 
     #[test]
     fn test_track_summary_uri_only_returns_none() {
-        let track = Some(track(|t| t.uri = Some("x-sonos-vli:abc".into())));
+        let track = Some(CurrentTrack::new().with_uri("x-sonos-vli:abc"));
         assert_eq!(track_summary(&track), None);
     }
 
     #[test]
     fn test_track_summary_rincon_uri_returns_none() {
-        let track = Some(track(|t| t.uri = Some("x-rincon:RINCON_123".into())));
+        let track = Some(CurrentTrack::new().with_uri("x-rincon:RINCON_123"));
         assert_eq!(track_summary(&track), None);
     }
 
