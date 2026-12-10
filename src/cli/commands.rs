@@ -114,7 +114,7 @@ pub enum Commands {
         /// Also print each property's value at startup
         #[arg(long)]
         initial: bool,
-        /// Only these properties (repeatable); all but queue are shown by default
+        /// Only these properties (repeatable); every property is shown by default
         #[arg(long = "property", short = 'p', value_enum)]
         properties: Vec<WatchKey>,
         /// Also print the raw UPnP variables the speakers send, typed or not
@@ -334,17 +334,6 @@ impl WatchKey {
             Self::Playlists => sonos_sdk::Playlists::KEY,
             Self::SoftwareUpdate => sonos_sdk::SoftwareUpdate::KEY,
         }
-    }
-
-    /// Whether `sonos watch` with no `-p` shows this key.
-    ///
-    /// Every key but `queue`: flags narrow the default, so it holds
-    /// everything except what is too large to stream. `queue` carries the
-    /// whole queue (hundreds of tracks) on every edit, and watching it makes
-    /// the SDK read every track again each time; `queue_position` already
-    /// shows the track count changing.
-    pub fn is_default(self) -> bool {
-        self != Self::Queue
     }
 }
 

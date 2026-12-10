@@ -1044,7 +1044,7 @@ speaker, so they are watched once and printed once (see [Household](#household))
 | `next_track` | group | `Artist - Title`; `none` |
 | `media_source` | group | the source's name (`KEXP`), else its kind (`queue`, `tv`, `line in`, `app stream`, `stream`, `track`), else its URI; `nothing loaded` |
 | `queue_position` | group | `track 3 of 12`; `empty` |
-| `queue` | group | `224 tracks`; `empty`. **Not in the default set**: only with `-p queue` |
+| `queue` | group | `224 tracks`; `empty`. In `--json`, every track on each queue edit |
 | `play_mode` | group | names as in `sonos mode` |
 | `valid_play_modes` | group | the modes the source allows, as the speaker names them: `SHUFFLE, REPEAT, CROSSFADE`; `none` |
 | `crossfade_mode` | group | `on` / `off` |
@@ -1063,10 +1063,9 @@ speaker, so they are watched once and printed once (see [Household](#household))
 | `playlists` | household | `3 playlists`; `no playlists` |
 | `software_update` | household | `update 98.1-83231 available, 2 speakers behind`; `98.1-83231, every speaker has it`; `no update` |
 
-Every key but `queue` is shown by default; `-p` only narrows. `queue` is left out
-because each edit carries the whole queue (hundreds of tracks in `--json`) and makes
-the SDK read every track again; `queue_position` already shows the track count
-change. `position` is read when playback
+Every key is shown by default; `-p` only narrows. Each queue edit makes the SDK
+read the whole queue again and puts every track in the `--json` line; use `-p` to
+leave `queue` out if that is too much. `position` is read when playback
 starts, stops or changes track, so it shows where a track paused rather than
 ticking along. Speakers do not announce sleep timer changes, so `sleep_timer`
 appears only when something else reads the timer; setting one with `sonos sleep`

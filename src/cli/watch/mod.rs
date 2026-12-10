@@ -173,14 +173,9 @@ impl<'a> Watcher<'a> {
             Filter::All
         };
 
-        // Everything by default: flags narrow what is shown, and reveal only
-        // what is too large to stream (see `WatchKey::is_default`).
+        // Everything by default: flags only narrow what is shown.
         let selected = if args.properties.is_empty() {
-            WatchKey::value_variants()
-                .iter()
-                .copied()
-                .filter(|k| k.is_default())
-                .collect()
+            WatchKey::value_variants().to_vec()
         } else {
             args.properties.clone()
         };

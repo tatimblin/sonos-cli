@@ -833,31 +833,26 @@ fn new_keys_are_watched_at_their_level() {
 /// `queue` carries every track on each edit, so it is the one key left out
 /// of the default set; `-p queue` asks for it.
 #[test]
-fn the_queue_is_watched_only_when_asked_for() {
+fn the_queue_is_watched_on_the_coordinator_by_default() {
     let system = grouped();
     let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
-    assert!(!w.watches.holds(&id(LR), WatchKey::Queue));
-    assert!(!w.shown.contains("queue"));
+    assert!(w.watches.holds(&id(LR), WatchKey::Queue));
+    assert!(!w.watches.holds(&id(KITCHEN), WatchKey::Queue));
     let args = WatchArgs {
-        properties: vec![WatchKey::Queue],
+        properties: vec![WatchKey::Volume],
         ..Default::default()
     };
     let w = watcher(&system, &GlobalFlags::default(), &args);
-    assert!(w.watches.holds(&id(LR), WatchKey::Queue));
-    assert!(!w.watches.holds(&id(KITCHEN), WatchKey::Queue));
+    assert!(!w.watches.holds(&id(LR), WatchKey::Queue));
 }
 
 #[test]
-fn every_key_but_the_queue_is_in_the_default_set() {
+fn every_key_is_in_the_default_set() {
     use clap::ValueEnum;
     let system = grouped();
     let w = watcher(&system, &GlobalFlags::default(), &WatchArgs::default());
     for key in WatchKey::value_variants() {
-        assert_eq!(
-            w.shown.contains(key.key()),
-            *key != WatchKey::Queue,
-            "{key:?}"
-        );
+        assert!(w.shown.contains(key.key()), "{key:?}");
     }
 }
 
