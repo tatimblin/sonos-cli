@@ -2954,7 +2954,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-api"
-version = "0.14.1"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6cffd24f1c0997190dedefbaed70e84d16aa67da4bb8ad97aedc224115ad6581"
 dependencies = [
  "paste",
  "quick-xml",
@@ -2992,7 +2994,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk"
-version = "0.14.1"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f25ddf537a8ca170fd8935a0d96ac2c9b8a042ec64028409744282cbc4cf8f85"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -3006,7 +3010,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-discovery"
-version = "0.14.1"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cfde551e079e782bc13ac15b94a8d6762640717b217747897dceec8c0bf331c4"
 dependencies = [
  "if-addrs",
  "quick-xml",
@@ -3019,7 +3025,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-events"
-version = "0.14.1"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0fd69e8c1118c55ffa129d1c710ea3b9b31d134844106af5b868f89a7a1a73f"
 dependencies = [
  "axum",
  "if-addrs",
@@ -3032,7 +3040,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-state"
-version = "0.14.1"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40c938c32aff0175ab1e257048aa75e1b6f4928e6a6f91000497b76700b96b31"
 dependencies = [
  "parking_lot",
  "quick-xml",
