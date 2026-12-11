@@ -782,7 +782,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users 0.5.2",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -844,7 +844,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1455,7 +1455,7 @@ version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "82cb6a9f675da968c63b6208c641b9dca58fc0133ae53375736b1767b0cab8bd"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -1793,7 +1793,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2710,7 +2710,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
@@ -2954,9 +2954,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-api"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6cffd24f1c0997190dedefbaed70e84d16aa67da4bb8ad97aedc224115ad6581"
+checksum = "db8cb23f775931f4f7c2d38ffd076f8c42d3cb9b4eb6386e993f907ea84abcef"
 dependencies = [
  "paste",
  "quick-xml",
@@ -2994,9 +2994,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f25ddf537a8ca170fd8935a0d96ac2c9b8a042ec64028409744282cbc4cf8f85"
+checksum = "e1b93e66f111f7878b1f8b2077ed525211f5c209a9686e242dc312b83e85c32a"
 dependencies = [
  "dirs 6.0.0",
  "serde",
@@ -3010,9 +3010,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-discovery"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cfde551e079e782bc13ac15b94a8d6762640717b217747897dceec8c0bf331c4"
+checksum = "9d6ad4d0c0d267f63fb5eed3ff7f4b3d790e2f6da2b7741adf97d29991c276ef"
 dependencies = [
  "if-addrs",
  "quick-xml",
@@ -3025,9 +3025,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-events"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0fd69e8c1118c55ffa129d1c710ea3b9b31d134844106af5b868f89a7a1a73f"
+checksum = "c6dd9e99ebfdb032b1bd4bfecc231a51108280fe1be492ca21106e158be206b2"
 dependencies = [
  "axum",
  "if-addrs",
@@ -3040,9 +3040,9 @@ dependencies = [
 
 [[package]]
 name = "sonos-sdk-state"
-version = "0.15.0"
+version = "0.15.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "40c938c32aff0175ab1e257048aa75e1b6f4928e6a6f91000497b76700b96b31"
+checksum = "fa9773f3458124eb4087ccd2d2f6c7e5259133e7b9b2ccf6fe06177237203490"
 dependencies = [
  "parking_lot",
  "quick-xml",
@@ -3185,7 +3185,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.4",
- "windows-sys 0.61.2",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
